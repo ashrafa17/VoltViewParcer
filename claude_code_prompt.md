@@ -295,7 +295,7 @@ Run it with rules only and no AI. If it has already been run, never overwrite bl
 
 ### D. New order after Phase 7
 - Phase 8 is now the AI fallback, below.
-- Phase 9 is now scans, using the original Phase 8 instructions. It's optional, so ask me before starting it.
+- Phase 9 (scans, using the original Phase 8 instructions) is future work only. Don't build it. It is listed in DECISIONS.md under Trade-offs.
 
 ### E. Phase 8: optional AI fallback (30 to 40 minutes)
 For one-off bills with an unfamiliar layout. Don't change how recognised bills are read. Check Anthropic's current API docs first.

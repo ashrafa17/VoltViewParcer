@@ -303,3 +303,22 @@ def test_month_with_some_confirmed_and_some_awaiting_shows_both():
     result = link([invoice, other])
     dec = month(result, "December 2024")
     assert (dec["total"], dec["awaitingReview"]) == (Decimal("953.65"), Decimal("1006.69"))
+
+
+# ---------- before Phase 6 ----------
+
+def test_month_is_provisional_when_a_counted_bill_needs_review():
+    first, second = upload("20010472001", "20010472002")
+    add_issue(second, "oddEstimate", "review", "The estimate may be wrong.")
+    result = link([first, second])
+    jan = month(result, "January 2025")
+    assert (jan["total"], jan["usage"], jan["state"]) == (Decimal("1006.69"), 245, "Provisional")
+    assert jan["note"] == "20010472002 needs review: The estimate may be wrong."
+    assert month(result, "December 2024")["state"] == "Final"
+
+
+def test_single_upload_is_provisional_and_not_checked_against_others():
+    result = link(upload("20010472001"))
+    dec = month(result, "December 2024")
+    assert (dec["total"], dec["state"], dec["note"]) == \
+        (Decimal("953.65"), "Provisional", "Not checked against other documents.")

@@ -41,6 +41,8 @@
 - Phase 5: the Monthly summary has a new column, "Awaiting review (£)", after Total (£).
 - Phase 5: month notes say what's wrong in the bill's own terms, for example "20010472011 awaiting review: The total before VAT doesn't match between pages: page 1 says £1,200.53 but page 4 says £1,213.03. (and 1 more problem)". Before, they said "left out: it failed a check".
 - Phase 5: results for the second run. 10 design bills: £9,212.63 confirmed and 2,105 m³. 18 blind bills: £18,195.61 confirmed, £2,843.86 awaiting review and 4,329 m³. All 28: £27,408.24 confirmed, £2,843.86 awaiting review and 6,434 m³. Saved as `results/cloudberry_all_bills.xlsx`.
+- Before Phase 6: `to_json` in `export.py` writes the result as JSON with money as plain numbers (for example 1152.89). Each amount is checked to read back as exactly the same Decimal, or it is refused with an error. Read it back with `json.loads(text, parse_float=Decimal)`.
+- Before Phase 6: `results/cloudberry_all_bills.json` holds the full record for all 28 documents, with links, monthly totals and missing documents. It is an example output for each one.
 
 ## Approach
 
@@ -87,6 +89,8 @@
 - Phase 5: money is left out of the totals only for a problem with its amounts, sign, pages, layout, number or billing period: `pages`, `missingValue`, `missingAmount`, `money`, `vat`, `sign`, `balance`, `period`, `unknownLayout`, `unreadableFile`, `scan`, `checkFailed`. `period` is new: before, a billing period problem didn't leave the bill out. `balance` stays, because previous balance, payments and "Please pay" are amounts on the bill.
 - Phase 5: a missing bill date or due date (`missingDate`) still needs review and makes the month Provisional, but the amounts count.
 - Phase 5: usage is counted on its own rule. It is left out only for `pages`, `missingValue`, `reads`, `period`, `unknownLayout`, `unreadableFile`, `scan` or `checkFailed`. So a bill whose money is awaiting review still adds its usage when the meter reading checks pass.
+- Before Phase 6: a month is Provisional if any bill counted in it needs review, for any reason, for example an odd estimate on a bill that wasn't cancelled. The bill is still counted. The note gives the first problem, for example "20010472002 needs review: The estimate may be wrong.". This replaces the Phase 5 rule that only a missing date did this.
+- Before Phase 6: when only one document is uploaded, its month is Provisional with the note "Not checked against other documents."
 
 ## Edge cases
 
@@ -139,4 +143,5 @@
 - Phase 4b: `results/*.xlsx` is added to `.gitignore`, because the Excel files hold customer bill data, the same as `bills/`.
 - Review fixes: an unexpected reading error rejects the whole file rather than keeping the values read before the error, because a half-read record could look complete.
 - Review fixes: the linker and the export are not protected the same way. They work on the whole upload, not one file, so an error there is a bug to fix, not a bad file.
-- Phase 5: the second score was not checked by eye. It comes from comparing the second run with the saved first run field by field. Only the two issue dates changed, and both match the dates in the file names.
+- Phase 5: the first score was checked by comparing the main fields with the PDFs using a separate PDF reader. The second score was not checked against the PDFs again. It comes from comparing the second run with the saved first run field by field. Only the two issue dates changed, and both match the dates in the file names.
+- Future work, not built: Phase 9 (scans). A page with no text is flagged as a scan and goes to review, but it isn't read with OCR. Reading it would need Tesseract in the container, and every scan would still need a person to check it.

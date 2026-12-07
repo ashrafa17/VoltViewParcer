@@ -51,6 +51,24 @@ FORMATS = {"rate": "0.000000", "perDay": "0.00", "returnToSewer": "0.00", "quant
 TYPE_ORDER = {"invoice": 0, "credit_note": 1, "replacement_invoice": 2}
 
 
+def to_json(value):
+    """JSON text with money as plain numbers. Read it back with json.loads(text, parse_float=Decimal)."""
+    return json.dumps(numbers(value), ensure_ascii=False)
+
+
+def numbers(value):
+    if isinstance(value, Decimal):
+        number = float(value)
+        if Decimal(repr(number)) != value:   # never write a number that reads back as a different amount
+            raise ValueError(f"{value} can't be written exactly as a JSON number")
+        return number
+    if isinstance(value, dict):
+        return {k: numbers(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [numbers(v) for v in value]
+    return value
+
+
 def to_excel(result, columns=None, mapping_path=MAPPING):
     """result is what linker.link returns. columns: field keys for 'All documents' (locked ones are always added)."""
     mapping = json.loads(Path(mapping_path).read_text(encoding="utf-8"))

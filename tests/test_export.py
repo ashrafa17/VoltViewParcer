@@ -162,3 +162,23 @@ def test_unconfirmed_money_is_blank_and_awaiting_review_has_its_own_column():
     assert (jan["Awaiting review (£)"], jan["Usage (m³)"]) == (1006.69, 245)
     dec = [m for m in table(ws) if m["Month"] == "December 2024"][0]
     assert (dec["Total (£)"], dec["Awaiting review (£)"]) == (953.65, None)
+
+
+def test_json_writes_money_as_exact_numbers():
+    from app.export import to_json
+    text = to_json({"a": Decimal("1152.89"), "b": [Decimal("-0.10"), Decimal("2.092500")], "c": 3, "d": None})
+    assert text == '{"a": 1152.89, "b": [-0.1, 2.0925], "c": 3, "d": null}'
+    assert json.loads(text, parse_float=Decimal)["a"] == Decimal("1152.89")
+
+
+def test_json_refuses_a_number_it_cannot_write_exactly():
+    from app.export import to_json
+    with pytest.raises(ValueError):
+        to_json({"a": Decimal("1234567890.123456789")})
+
+
+def test_json_of_all_ten_reads_back_to_the_same_totals():
+    from app.export import to_json
+    back = json.loads(to_json(link(upload(*ALL))), parse_float=Decimal)
+    assert back["totals"]["total"] == Decimal("9212.63")
+    assert sum(d["totalAmount"] for d in back["documents"] if d["ledgerPosition"] == "current") == Decimal("9212.63")

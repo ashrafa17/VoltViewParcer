@@ -1,6 +1,6 @@
 # Blind run scores
 
-Checked against the 18 PDFs in `bills/blind/`. The first run was checked by eye. The second run was compared field by field with the saved first run (`blind_first_run.json`). The only changes are the two issue dates, which now read 01/09/2025 and 01/09/2026.
+Checked against the 18 PDFs in `bills/blind/`. First run: checked by comparing the main fields with the PDFs using a separate PDF reader. The second run was compared field by field with the saved first run (`blind_first_run.json`). The only changes are the two issue dates, which now read 01/09/2025 and 01/09/2026.
 
 | | First run (rules only, no AI) | Second run (after fixes) |
 |---|---|---|
@@ -16,4 +16,4 @@ Checked against the 18 PDFs in `bills/blind/`. The first run was checked by eye.
 | Awaiting review | | £2,843.86 |
 | Usage | | 4,329 m³ |
 
-The second run's 179 correct assumes the 177 values checked by eye in the first run are still right. They didn't change between runs.
+The second run's 179 correct assumes the 177 values found correct in the first run's PDF comparison are still right. They didn't change between runs.

@@ -18,8 +18,6 @@ MONEY_OUT = {"pages", "missingValue", "missingAmount", "money", "vat", "sign", "
              "unknownLayout", "unreadableFile", "scan", "checkFailed"}
 # Usage is counted when the meter reading checks pass, even if the money is awaiting review.
 USAGE_OUT = {"pages", "missingValue", "reads", "period", "unknownLayout", "unreadableFile", "scan", "checkFailed"}
-# Still needs review and makes the month Provisional, but the amounts count.
-PROVISIONAL_ONLY = {"missingDate"}
 # Issues the linker adds. They are removed before linking again.
 LINKER_ISSUES = {"duplicate", "sameNumberDifferentFigures", "creditNotMatched", "partialCredit",
                  "cancelledByMissingCredit", "gap", "overlap", "readsDontCarryOver", "notCheckedAlone"}
@@ -69,7 +67,7 @@ def link(records):
     for rec in records:
         rec["reviewStatus"] = review_status(rec["issues"])
 
-    months, messages = monthly_totals(records, list(missing.values()))
+    months, messages = monthly_totals(records, list(missing.values()), alone=len(records) == 1)
     return {
         "documents": records,
         "months": months,
@@ -246,17 +244,22 @@ def awaiting(rec):
     return rec["ledgerPosition"] in COUNTED and not money_counted(rec) and rec["totalAmount"] is not None
 
 
+def needs_review(rec):
+    """Counted, but a person should look at it first: the month is Provisional (e.g. a missing date)."""
+    return rec["ledgerPosition"] in COUNTED and rec["reviewStatus"] == "needs_review"
+
+
 def problems(rec, types):
-    return [i["description"] for i in rec["issues"] if i["type"] in types and i["severity"] != "note"]
+    return [i["description"] for i in rec["issues"] if (types is None or i["type"] in types) and i["severity"] != "note"]
 
 
-def why(rec, types):
+def why(rec, types=None):
     found = problems(rec, types) or ["A value we need couldn't be read."]
     more = len(found) - 1
     return found[0] + (f" (and {more} more problem{'s' if more > 1 else ''})" if more else "")
 
 
-def monthly_totals(records, missing):
+def monthly_totals(records, missing, alone=False):
     """Group by billing period (not issue date). A period across months gets both months in one row."""
     groups = defaultdict(list)
     messages = []
@@ -279,8 +282,8 @@ def monthly_totals(records, missing):
                 notes.append(f"{n} awaiting review: {why(r, MONEY_OUT)}")
             elif r["ledgerPosition"] in COUNTED and not usage_counted(r):
                 notes.append(f"{n} usage left out: {why(r, USAGE_OUT)}")
-            elif r["ledgerPosition"] in COUNTED and problems(r, PROVISIONAL_ONLY):
-                notes.append(f"{n} needs review: {why(r, PROVISIONAL_ONLY)}")
+            elif needs_review(r):
+                notes.append(f"{n} needs review: {why(r)}")
             elif r["ledgerPosition"] == "unresolved":
                 notes.append(f"{n} not counted: unresolved")
             elif r["ledgerPosition"] == "cancelled_out":
@@ -289,9 +292,11 @@ def monthly_totals(records, missing):
                 notes.append(f"{n} is a partial credit")
         missing_here = [m["number"] for m in missing if m["month"] == label]
         notes += [f"{n} is missing" for n in missing_here]
-        provisional = missing_here or any(
+        if alone:
+            notes.append("Not checked against other documents.")
+        provisional = alone or missing_here or any(
             r["ledgerPosition"] == "unresolved" or (r["ledgerPosition"] in COUNTED and (
-                not money_counted(r) or not usage_counted(r) or problems(r, PROVISIONAL_ONLY))) for r in recs)
+                not money_counted(r) or not usage_counted(r) or needs_review(r))) for r in recs)
         # Never show 0 for something we haven't confirmed: no confirmed bill means a blank (None).
         money = [r for r in recs if money_counted(r)]
         usage = [r["consumption"]["total"] for r in recs if usage_counted(r)]
