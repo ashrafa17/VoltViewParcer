@@ -12,9 +12,14 @@ from app.parser import add_issue, review_status
 
 INVOICES = ("invoice", "replacement_invoice")
 COUNTED = ("current", "adjustment")
-# A document that failed one of these checks is left out of the totals, and its month is Provisional.
-LEAVE_OUT = {"pages", "missingValue", "money", "vat", "sign", "balance", "unknownLayout", "unreadableFile", "scan",
-             "checkFailed"}
+# A problem with a bill's amounts, sign, pages, layout, number or billing period leaves its money out of the
+# totals: it is shown as awaiting review instead. ("missingValue" covers a missing number or period.)
+MONEY_OUT = {"pages", "missingValue", "missingAmount", "money", "vat", "sign", "balance", "period",
+             "unknownLayout", "unreadableFile", "scan", "checkFailed"}
+# Usage is counted when the meter reading checks pass, even if the money is awaiting review.
+USAGE_OUT = {"pages", "missingValue", "reads", "period", "unknownLayout", "unreadableFile", "scan", "checkFailed"}
+# Still needs review and makes the month Provisional, but the amounts count.
+PROVISIONAL_ONLY = {"missingDate"}
 # Issues the linker adds. They are removed before linking again.
 LINKER_ISSUES = {"duplicate", "sameNumberDifferentFigures", "creditNotMatched", "partialCredit",
                  "cancelledByMissingCredit", "gap", "overlap", "readsDontCarryOver", "notCheckedAlone"}
@@ -65,12 +70,12 @@ def link(records):
         rec["reviewStatus"] = review_status(rec["issues"])
 
     months, messages = monthly_totals(records, list(missing.values()))
-    counted = [r for r in records if is_counted(r)]
     return {
         "documents": records,
         "months": months,
-        "totals": {"total": sum((r["totalAmount"] for r in counted), Decimal("0")),
-                   "usage": sum(r["consumption"]["total"] for r in counted)},
+        "totals": {"total": sum((r["totalAmount"] for r in records if money_counted(r)), Decimal("0")),
+                   "awaitingReview": sum((r["totalAmount"] for r in records if awaiting(r)), Decimal("0")),
+                   "usage": sum(r["consumption"]["total"] for r in records if usage_counted(r))},
         "missingDocuments": sorted(missing.values(), key=lambda m: m["number"]),
         "messages": messages,
     }
@@ -223,11 +228,32 @@ def check_continuity(current):
                           f"ended at {closing}.", str(closing), str(opening))
 
 
-def is_counted(rec):
+def money_counted(rec):
+    return counts(rec, MONEY_OUT, [rec[field] for field in MONEY.values()])
+
+
+def usage_counted(rec):
+    return counts(rec, USAGE_OUT, [rec["consumption"]["total"]])
+
+
+def counts(rec, leave_out, values):
     # The checks flag a missing value, but records sent back to the server may have lost that flag.
-    summed = [rec[field] for field in MONEY.values()] + [rec["consumption"]["total"]]
-    return rec["ledgerPosition"] in COUNTED and present(*summed) \
-        and not any(i["type"] in LEAVE_OUT for i in rec["issues"])
+    return rec["ledgerPosition"] in COUNTED and present(*values) and not problems(rec, leave_out)
+
+
+def awaiting(rec):
+    """A bill we'd count but whose money needs review first: its page 1 total, shown separately."""
+    return rec["ledgerPosition"] in COUNTED and not money_counted(rec) and rec["totalAmount"] is not None
+
+
+def problems(rec, types):
+    return [i["description"] for i in rec["issues"] if i["type"] in types and i["severity"] != "note"]
+
+
+def why(rec, types):
+    found = problems(rec, types) or ["A value we need couldn't be read."]
+    more = len(found) - 1
+    return found[0] + (f" (and {more} more problem{'s' if more > 1 else ''})" if more else "")
 
 
 def monthly_totals(records, missing):
@@ -246,12 +272,15 @@ def monthly_totals(records, missing):
     months = []
     for label, recs in sorted(groups.items(), key=lambda g: min(r["chargeStartDate"] for r in g[1])):
         start = min(r["chargeStartDate"] for r in recs)
-        counted = [r for r in recs if is_counted(r)]
         notes = []
         for r in recs:
             n = r["invoiceNumber"]
-            if r["ledgerPosition"] in COUNTED and not is_counted(r):
-                notes.append(f"{n} left out: it failed a check")
+            if r["ledgerPosition"] in COUNTED and not money_counted(r):
+                notes.append(f"{n} awaiting review: {why(r, MONEY_OUT)}")
+            elif r["ledgerPosition"] in COUNTED and not usage_counted(r):
+                notes.append(f"{n} usage left out: {why(r, USAGE_OUT)}")
+            elif r["ledgerPosition"] in COUNTED and problems(r, PROVISIONAL_ONLY):
+                notes.append(f"{n} needs review: {why(r, PROVISIONAL_ONLY)}")
             elif r["ledgerPosition"] == "unresolved":
                 notes.append(f"{n} not counted: unresolved")
             elif r["ledgerPosition"] == "cancelled_out":
@@ -260,12 +289,17 @@ def monthly_totals(records, missing):
                 notes.append(f"{n} is a partial credit")
         missing_here = [m["number"] for m in missing if m["month"] == label]
         notes += [f"{n} is missing" for n in missing_here]
-        provisional = missing_here or any(r["ledgerPosition"] == "unresolved" or
-                                          (r["ledgerPosition"] in COUNTED and not is_counted(r)) for r in recs)
-        row = {"month": label, "periodStart": start,
-               "usage": sum(r["consumption"]["total"] for r in counted)}
+        provisional = missing_here or any(
+            r["ledgerPosition"] == "unresolved" or (r["ledgerPosition"] in COUNTED and (
+                not money_counted(r) or not usage_counted(r) or problems(r, PROVISIONAL_ONLY))) for r in recs)
+        # Never show 0 for something we haven't confirmed: no confirmed bill means a blank (None).
+        money = [r for r in recs if money_counted(r)]
+        usage = [r["consumption"]["total"] for r in recs if usage_counted(r)]
+        held = [r["totalAmount"] for r in recs if awaiting(r)]
+        row = {"month": label, "periodStart": start, "usage": sum(usage) if usage else None}
         for key, field in MONEY.items():
-            row[key] = sum((r[field] for r in counted), Decimal("0"))
+            row[key] = sum((r[field] for r in money), Decimal("0")) if money else None
+        row["awaitingReview"] = sum(held, Decimal("0")) if held else None
         row.update({"documents": [r["invoiceNumber"] for r in recs if r["ledgerPosition"] != "duplicate"],
                     "state": "Provisional" if provisional else "Final", "note": "; ".join(notes)})
         months.append(row)

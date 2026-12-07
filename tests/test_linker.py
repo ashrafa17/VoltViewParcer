@@ -45,7 +45,7 @@ def month(result, label):
 
 def test_all_ten():
     result = link(upload(*ALL))
-    assert result["totals"] == {"total": Decimal("9212.63"), "usage": 2105}
+    assert result["totals"] == {"total": Decimal("9212.63"), "awaitingReview": Decimal("0"), "usage": 2105}
     feb = month(result, "February 2025")
     assert (feb["total"], feb["usage"], feb["state"]) == (Decimal("899.92"), 219, "Final")
     assert sum(m["total"] for m in result["months"]) == Decimal("9212.63")
@@ -234,5 +234,72 @@ def test_empty_value_without_a_flag_is_left_out_not_a_crash(field):
     else:
         edited[field] = None
     result = link([good, edited])
-    assert result["totals"]["total"] == Decimal("953.65")
+    if field == "consumption":
+        # Phase 5: missing usage leaves only the usage out; the money still counts.
+        assert result["totals"]["total"] == Decimal("1960.34") and result["totals"]["usage"] == 232
+    else:
+        assert result["totals"]["total"] == Decimal("953.65")
     assert month(result, "January 2025")["state"] == "Provisional"
+
+
+# ---------- what leaves a bill out (Phase 5 fixes) ----------
+
+def checked_without(number, field):
+    """Parse a design bill, blank one value as if the PDF hadn't given it, then run the real checks."""
+    rec = parse_file(next(DESIGN.glob(f"*_{number}.pdf")))
+    rec[field] = None
+    return check_record(rec)
+
+
+@pytest.mark.parametrize("field, words", [("invoiceDate", "bill date"), ("dueDate", "due date")])
+def test_missing_issue_or_due_date_still_counts_but_month_is_provisional(field, words):
+    good, dateless = upload("20010472001")[0], checked_without("20010472002", field)
+    result = link([good, dateless])
+    assert dateless["reviewStatus"] == "needs_review"
+    assert result["totals"]["total"] == Decimal("1960.34")
+    assert result["totals"]["usage"] == 477
+    jan = month(result, "January 2025")
+    assert (jan["total"], jan["usage"], jan["awaitingReview"], jan["state"]) == \
+        (Decimal("1006.69"), 245, None, "Provisional")
+    assert words in jan["note"]
+
+
+def test_money_awaiting_review_still_counts_usage():
+    good, bad = upload("20010472001", "20010472002")
+    add_issue(bad, "money", "review", "Page 1 says £1,000.00 but page 4 says £1,006.69.")
+    result = link([good, bad])
+    assert result["totals"] == {"total": Decimal("953.65"), "awaitingReview": Decimal("1006.69"), "usage": 477}
+    jan = month(result, "January 2025")
+    assert all(jan[k] is None for k in ("water", "wastewater", "sundry", "net", "vat", "total"))
+    assert (jan["usage"], jan["awaitingReview"], jan["state"]) == (245, Decimal("1006.69"), "Provisional")
+    assert jan["note"] == "20010472002 awaiting review: Page 1 says £1,000.00 but page 4 says £1,006.69."
+
+
+def test_reads_problem_leaves_usage_out_but_money_counts():
+    good, bad = upload("20010472001", "20010472002")
+    add_issue(bad, "reads", "review", "A meter reading doesn't add up.")
+    result = link([good, bad])
+    assert result["totals"] == {"total": Decimal("1960.34"), "awaitingReview": Decimal("0"), "usage": 232}
+    jan = month(result, "January 2025")
+    assert (jan["total"], jan["usage"], jan["state"]) == (Decimal("1006.69"), None, "Provisional")
+    assert jan["note"] == "20010472002 usage left out: A meter reading doesn't add up."
+
+
+@pytest.mark.parametrize("kind", ["period", "pages", "sign", "missingAmount"])
+def test_period_pages_sign_or_amount_problem_leaves_money_out(kind):
+    good, bad = upload("20010472001", "20010472002")
+    add_issue(bad, kind, "review", "made-up failure")
+    result = link([good, bad])
+    assert result["totals"]["total"] == Decimal("953.65")
+    assert result["totals"]["awaitingReview"] == Decimal("1006.69")
+
+
+def test_month_with_some_confirmed_and_some_awaiting_shows_both():
+    invoice, other = upload("20010472001", "20010472002")
+    # Make 002 a second bill for December, then fail its money check.
+    other["chargeStartDate"], other["chargeEndDate"] = invoice["chargeStartDate"], invoice["chargeEndDate"]
+    other["invoiceNumber"] = "20010479999"
+    add_issue(other, "money", "review", "made-up failure")
+    result = link([invoice, other])
+    dec = month(result, "December 2024")
+    assert (dec["total"], dec["awaitingReview"]) == (Decimal("953.65"), Decimal("1006.69"))

@@ -3,6 +3,7 @@
 Text changes are made to the text pdfplumber reads from a real bill (the same as if the PDF said it).
 Page changes (remove, shuffle) are made to real PDF files with pypdfium2, which pdfplumber already installs.
 """
+from decimal import Decimal
 from pathlib import Path
 
 import pypdfium2 as pdfium
@@ -65,7 +66,7 @@ BROKEN = {
     "VAT code changed": (
         "20010472001", [(4, "150 M3 370.83 Z 0.00", "150 M3 370.83 S 0.00")], "vat"),
     "label changed": (
-        "20010472001", [(1, "Total Charges £953.65", "Total Charged £953.65")], "missingValue"),
+        "20010472001", [(1, "Total Charges £953.65", "Total Charged £953.65")], "missingAmount"),
     "date changed": (
         "20010472001", [(1, "01 December 2024 - 31 December 2024", "01 December 2024 - 30 December 2024")], "period"),
     "CR removed from credit note": (
@@ -169,3 +170,34 @@ def test_unexpected_error_in_a_check_flags_only_that_document(monkeypatch):
     rec = check_record(parse_file(bill("20010472001")))
     assert rec["reviewStatus"] == "needs_review"
     assert "checkFailed" in review_types(rec)
+
+
+
+# The text layer can drop the space between a label and its value ("Bill Date / Tax Point01 September 2025").
+JOINED = [
+    ("Bill Date / Tax Point", "invoiceDate", "2025-01-01"),
+    ("Account Number", "supplierAccountNumber", "7042861"),
+    ("Bill number", "invoiceNumber", "20010472001"),
+    ("For the period", "chargeStartDate", "2024-12-01"),
+    ("Total Charges", "totalAmount", Decimal("953.65")),
+    ("Please pay", "amountToPay", Decimal("953.65")),
+]
+
+
+@pytest.mark.parametrize("label, field, value", JOINED, ids=[j[1] for j in JOINED])
+def test_label_joined_to_its_value_is_still_read(monkeypatch, label, field, value):
+    rec = read_with_edits(monkeypatch, bill("20010472001"), [(1, f"{label} ", label)])
+    assert rec[field] == value
+    assert review_types(rec) == set()
+
+
+def test_page_1_and_page_4_mismatch_is_said_plainly(monkeypatch):
+    rec = read_with_edits(monkeypatch, bill("20010472001"), [(1, "Total Charges £953.65", "Total Charges £963.65")])
+    assert any("page 1 says £963.65 but page 4 says £953.65" in i["description"] for i in rec["issues"])
+
+
+def test_missing_bill_date_is_its_own_kind_of_issue(monkeypatch):
+    rec = read_with_edits(monkeypatch, bill("20010472001"),
+                          [(1, "Bill Date / Tax Point 01 January 2025", "Bill Date / Tax Point")])
+    assert rec["invoiceDate"] is None
+    assert "missingDate" in review_types(rec) and "missingValue" not in review_types(rec)

@@ -147,3 +147,18 @@ def test_m3_per_day_rounds_half_up():
     read = {"meterSerialNumber": "9", "startDate": "2025-01-01", "endDate": "2025-01-09", "startReading": 0,
             "endReading": 1, "startType": "actual", "endType": "actual", "consumption": 1, "page": 4, "text": ""}
     assert read_row(rec, read)["perDay"] == Decimal("0.13")   # 1 m³ over 8 days = 0.125
+
+
+def test_unconfirmed_money_is_blank_and_awaiting_review_has_its_own_column():
+    from app.parser import add_issue
+    good, bad = upload("20010472001", "20010472002")
+    add_issue(bad, "money", "review", "Page 1 says £1,000.00 but page 4 says £1,006.69.")
+    ws = workbook(link([good, bad]))["Monthly summary"]
+    cols = headers(ws)
+    assert cols[cols.index("Total (£)") + 1] == "Awaiting review (£)"
+    jan = [m for m in table(ws) if m["Month"] == "January 2025"][0]
+    assert all(jan[c] is None for c in ("Water (£)", "Wastewater (£)", "Sundry (£)", "Net (£)", "VAT (£)",
+                                        "Total (£)"))
+    assert (jan["Awaiting review (£)"], jan["Usage (m³)"]) == (1006.69, 245)
+    dec = [m for m in table(ws) if m["Month"] == "December 2024"][0]
+    assert (dec["Total (£)"], dec["Awaiting review (£)"]) == (953.65, None)

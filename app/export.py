@@ -35,6 +35,8 @@ ADVICE = {
     "scan": "Check this page against the original, or upload a copy with text.",
     "pages": "Upload the complete document with its pages in order.",
     "missingValue": "Check this value against the original bill.",
+    "missingDate": "Check this date against the original bill. The amounts are counted.",
+    "missingAmount": "Check this amount against the original bill.",
     "creditNotMatched": "Upload the invoice this credit note cancels, or check it with the supplier.",
     "partialCredit": "Check the credit with the supplier.",
     "sameNumberDifferentFigures": "Keep the right copy and remove the other, then upload again.",

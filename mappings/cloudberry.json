@@ -37,6 +37,10 @@
           "header": "Total (£)"
         },
         {
+          "field": "awaitingReview",
+          "header": "Awaiting review (£)"
+        },
+        {
           "field": "documents",
           "header": "Documents"
         },

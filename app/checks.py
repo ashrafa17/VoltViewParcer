@@ -22,6 +22,10 @@ REQUIRED = {
     "balanceBroughtForward": "balance brought forward",
 }
 REQUIRED_ON_INVOICES = {"dueDate": "due date", "amountToPay": "amount to pay"}
+# A missing date needs review but doesn't stop the amounts counting. A missing amount does.
+DATES = {"invoiceDate", "dueDate"}
+AMOUNTS = {"waterAmount", "wastewaterAmount", "sundryAmount", "netAmount", "vatAmount", "totalAmount",
+           "previousBalance", "paymentsReceived", "balanceBroughtForward", "amountToPay"}
 INVOICES = ("invoice", "replacement_invoice")
 
 
@@ -52,7 +56,8 @@ def check_missing(rec):
     required = dict(REQUIRED, **(REQUIRED_ON_INVOICES if rec["documentType"] in INVOICES else {}))
     for field, words in required.items():
         if rec[field] is None:
-            fail(rec, "missingValue", f"We couldn't read the {words} on this bill.", words, None)
+            kind = "missingDate" if field in DATES else "missingAmount" if field in AMOUNTS else "missingValue"
+            fail(rec, kind, f"We couldn't read the {words} on this bill.", words, None)
     if rec["documentType"] == "unknown":
         fail(rec, "missingValue", "We couldn't tell whether this is a bill or a credit note.", None, None)
     if rec["consumption"]["total"] is None:
@@ -147,9 +152,10 @@ def check_totals(rec):
     for field, key, words in (("netAmount", "page4NetAmount", "total before VAT"),
                               ("vatAmount", "page4VatAmount", "VAT"),
                               ("totalAmount", "page4TotalAmount", "total")):
-        if known(rec[field]) and key in rec["evidence"]:
-            same(rec, "money", f"The {words} on page 1 doesn't match the {words} on page 4.",
-                 rec["evidence"][key]["value"], rec[field])
+        page4 = rec["evidence"].get(key, {}).get("value")
+        if known(rec[field], page4) and rec[field] != page4:
+            fail(rec, "money", f"The {words} doesn't match between pages: page 1 says {gbp(rec[field])} "
+                               f"but page 4 says {gbp(page4)}.", page4, rec[field])
 
 
 def check_sign(rec):

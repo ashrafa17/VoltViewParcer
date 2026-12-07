@@ -9,8 +9,9 @@
 - Done: Phase 4b (Excel). `app/export.py` and `mappings/cloudberry.json` write the six tabs. Reopened in code, the Monthly summary adds up to £9,212.63, February is one row of £899.92, and All documents shows the three February rows together. 78 tests pass.
 - Done: review fixes after Phase 4b. A code review found 7 problems. Each one got a test that failed first, then a fix. 99 tests pass, and the 10 bills still give £9,212.63 and 2,105 m³, with February at £899.92 and 219 m³.
 - Done: Amendments added to `claude_code_prompt.md`. Section B is fully tested now, with two more tests (a missing amount is never a match; a partial credit plus a replacement counts only the replacement), and the linker has a guard for missing values. 106 tests pass.
-- Next: Phase 5 (blind run).
-- Not started: Phases 5 to 8.
+- Done: Phase 5 (blind run). The first run on the 18 unseen bills is saved in `results/blind_first_run.json` (committed before any PDF was opened or code changed). Score: 177 of 179 fields correct, 0 silent errors. After five fixes, all 179 are correct and only the two bills with genuine supplier errors need review. 124 tests pass.
+- Next: Phase 6 (endpoint and page).
+- Not started: Phases 6 to 8.
 
 ## Output
 
@@ -35,6 +36,11 @@
 - Phase 4b: the file for the 10 design bills is saved at `results/design_10_bills.xlsx`.
 - Review fixes: a rejected file has `layout: null`. Before, it still said `unicorn_water_v1`.
 - Review fixes: a document with a page that has no text has `readMethod: null`, because not all of it was read from the text layer. Phase 8 sets `ocr` when it reads the scan.
+- Phase 5: the totals now hold `awaitingReview` beside `total` and `usage`: the page 1 total of bills we'd count but whose money needs review first. Each month row has `awaitingReview` too.
+- Phase 5: a month's money is `null` (a blank cell in Excel), never 0, when no bill in it is confirmed. Usage is `null` the same way. A month with both shows the confirmed amounts and the awaiting amount separately.
+- Phase 5: the Monthly summary has a new column, "Awaiting review (£)", after Total (£).
+- Phase 5: month notes say what's wrong in the bill's own terms, for example "20010472011 awaiting review: The total before VAT doesn't match between pages: page 1 says £1,200.53 but page 4 says £1,213.03. (and 1 more problem)". Before, they said "left out: it failed a check".
+- Phase 5: results for the second run. 10 design bills: £9,212.63 confirmed and 2,105 m³. 18 blind bills: £18,195.61 confirmed, £2,843.86 awaiting review and 4,329 m³. All 28: £27,408.24 confirmed, £2,843.86 awaiting review and 6,434 m³. Saved as `results/cloudberry_all_bills.xlsx`.
 
 ## Approach
 
@@ -75,6 +81,12 @@
 - Review fixes: when a credit note names an invoice but doesn't match it, both are flagged (`creditNotMatched`, review). With no replacement uploaded, the invoice stays `current` and the credit note is `unresolved`. If a replacement says it replaces that invoice after that credit note, only the replacement is counted: the original and the credit note are both `unresolved`. Either way the month is Provisional.
 - Review fixes: m³ per day is rounded half-up, the same as money.
 - Amendments: a document is counted only if every value the totals add up is present (water, wastewater, sundry, net, VAT, total and usage). The checks already flag missing values, but records sent back to the server in Phase 6 may have lost that flag. Such a document is left out, its month is Provisional, and the linker no longer crashes.
+- Phase 5: the blind run used rules only and no AI. A one-off script ran parse, check, link and export on the 18 files, with no code changes. The JSON stores Decimal amounts as text (for example "1319.61").
+- Phase 5: labels on page 1 now allow no space before their value: bill number, account number, bill date, due date, billing period and every summary amount. On 20010472010 and 20010472023 the text layer gave "Bill Date / Tax Point01 September 2025". A scan of all 28 bills found no other label joined to its value, but the same cause could hit any of them.
+- Phase 5: a missing value is now one of three issue types: `missingDate` (bill date, due date), `missingAmount` (any money on page 1) and `missingValue` (everything else, such as the number, account, period or usage).
+- Phase 5: money is left out of the totals only for a problem with its amounts, sign, pages, layout, number or billing period: `pages`, `missingValue`, `missingAmount`, `money`, `vat`, `sign`, `balance`, `period`, `unknownLayout`, `unreadableFile`, `scan`, `checkFailed`. `period` is new: before, a billing period problem didn't leave the bill out. `balance` stays, because previous balance, payments and "Please pay" are amounts on the bill.
+- Phase 5: a missing bill date or due date (`missingDate`) still needs review and makes the month Provisional, but the amounts count.
+- Phase 5: usage is counted on its own rule. It is left out only for `pages`, `missingValue`, `reads`, `period`, `unknownLayout`, `unreadableFile`, `scan` or `checkFailed`. So a bill whose money is awaiting review still adds its usage when the meter reading checks pass.
 
 ## Edge cases
 
@@ -105,6 +117,9 @@
 - Review fixes: before the fix, 003 + 004 + a credit note that didn't match counted 003 and 004 together (£2,052.81 for February). Now February counts only 004 (£899.92), marked Provisional.
 - Review fixes: a partial credit (`adjustment`) with no replacement still works as before. It is counted and flagged, and the invoice stays `current`. If a replacement is uploaded too, the partial credit and the original both become `unresolved`.
 - Amendments: a credit smaller than its invoice, with the same account and period, stays an `adjustment` when it is uploaded alone with the invoice. If a replacement says it replaces that invoice, only the replacement is counted: the invoice and the credit are both `unresolved` and flagged, and the month is Provisional. A test covers both cases.
+- Phase 5: 20010472011 (page 1 net and total £1,200.53, page 4 £1,213.03) and 20010472022 (2.0925 × 228 = £477.09, but the bill shows £485.49) are genuine supplier errors. Their figures are kept as printed and both stay flagged.
+- Phase 5: a bill missing only its usage now still counts its money. One older test expected that bill's money to be left out; it now expects £1,960.34 and 232 m³, following the new rule.
+- Phase 5: "Awaiting review" uses the page 1 total of `current` and `adjustment` bills, the same ones that would be counted once reviewed.
 
 ## Trade-offs
 
@@ -124,3 +139,4 @@
 - Phase 4b: `results/*.xlsx` is added to `.gitignore`, because the Excel files hold customer bill data, the same as `bills/`.
 - Review fixes: an unexpected reading error rejects the whole file rather than keeping the values read before the error, because a half-read record could look complete.
 - Review fixes: the linker and the export are not protected the same way. They work on the whole upload, not one file, so an error there is a bug to fix, not a bad file.
+- Phase 5: the second score was not checked by eye. It comes from comparing the second run with the saved first run field by field. Only the two issue dates changed, and both match the dates in the file names.

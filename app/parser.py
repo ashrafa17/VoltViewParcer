@@ -139,7 +139,7 @@ def read_record(rec, pages):
     left, right = page_text(pages, 1, "left"), page_text(pages, 1, "right")
     page3, page4 = page_text(pages, 3), page_text(pages, 4, "main")
 
-    header = pick(rec, "invoiceNumber", right, 1, r"^(Bill number|Credit note) (\d+)$",
+    header = pick(rec, "invoiceNumber", right, 1, r"^(Bill number|Credit note) ?(\d+)$",
                   lambda m: (m.group(1), m.group(2)), show=lambda v: v[1])
     if header:
         kind, rec["invoiceNumber"] = header
@@ -151,23 +151,24 @@ def read_record(rec, pages):
             rec["documentType"] = "invoice"
     credit = rec["documentType"] == "credit_note"
 
-    rec["supplierAccountNumber"] = pick(rec, "supplierAccountNumber", right, 1, r"^Account Number (\d+)$")
-    rec["invoiceDate"] = pick(rec, "invoiceDate", right, 1, rf"^Bill Date / Tax Point ({DATE})$",
+    # " ?": the text layer sometimes drops the space between a label and its value.
+    rec["supplierAccountNumber"] = pick(rec, "supplierAccountNumber", right, 1, r"^Account Number ?(\d+)$")
+    rec["invoiceDate"] = pick(rec, "invoiceDate", right, 1, rf"^Bill Date / Tax Point ?({DATE})$",
                               lambda m: to_date(m.group(1)))
     # "due by" and its date may sit on two lines, so no ^...$ here.
-    rec["dueDate"] = pick(rec, "dueDate", right, 1, rf"due by\s+({DATE})", lambda m: to_date(m.group(1)))
-    period = pick(rec, "chargePeriod", left, 1, rf"^For the period ({DATE}) - ({DATE})$",
+    rec["dueDate"] = pick(rec, "dueDate", right, 1, rf"due by\s*({DATE})", lambda m: to_date(m.group(1)))
+    period = pick(rec, "chargePeriod", left, 1, rf"^For the period ?({DATE}) - ({DATE})$",
                   lambda m: both(to_date(m.group(1)), to_date(m.group(2))), show=" to ".join)
     if period:
         rec["chargeStartDate"], rec["chargeEndDate"] = period
 
     for label, field in SUMMARY_LABELS.items():
-        rec[field] = pick(rec, field, left, 1, rf"^{re.escape(label)} £?({MONEY})( CR)?$",
+        rec[field] = pick(rec, field, left, 1, rf"^{re.escape(label)} ?£?({MONEY})( CR)?$",
                           lambda m: to_money(m.group(1), m.group(2)))
         if rec[field] is None:
             # The label is there but its amount isn't a well-formed one (e.g. "£9,53.65"): flag, don't guess.
             for line in lines(left):
-                if line.startswith(label + " ") and field not in rec["evidence"]:
+                if re.match(rf"{re.escape(label)} ?[£\d]", line) and field not in rec["evidence"]:
                     add_issue(rec, "unreadableValue", "review",
                               f"'{label}' is on the bill but its amount couldn't be read, so it was left empty.",
                               None, line)
