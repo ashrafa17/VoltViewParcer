@@ -78,6 +78,7 @@ def test_unknown_layout_keeps_labels_as_suggestions_only(tmp_path):
     pdf = make_pdf(tmp_path / "other.pdf", [[(420, 700, "Account Number 1234567")]])
     rec = parse_file(pdf)
     assert rec["documentType"] == "unknown"
+    assert rec["layout"] is None
     assert rec["supplierAccountNumber"] is None
     assert rec["evidence"]["supplierAccountNumber"] == {
         "page": 1, "text": "Account Number 1234567", "value": "1234567", "suggested": True}

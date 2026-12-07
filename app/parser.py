@@ -38,6 +38,7 @@ REPLACEMENT_LINE = "This document is an adjustment to your account, not a paymen
 TABLE_HEADINGS = ("Number Size (mm)", "Volumetric Unit", "Charges Rate", "Fixed Charges Unit", "Rate of Units")
 
 FOOTER = re.compile(r"Account (\d+) \| (Bill|Credit note) (\d+)")
+PAGE_MARKER = re.compile(r"Page (\d+) of (\d+)")
 METER_INFO_LINE = re.compile(r"^(\d{6,12}) (\d+) (\d+) ([\d.]+)$")
 READ_LINE = re.compile(
     rf"^(\d{{6,12}}) (\d+) ([A-Z]) ({SLASH_DATE}) (\d+) ([A-Z]) ({SLASH_DATE}) (-?\d+)$")
@@ -85,15 +86,14 @@ def parse_file(path):
 # ---------- reading pages ----------
 
 def read_page(page, number):
-    """Page text, plus the cropped columns for pages 1 and 4 (side-by-side columns mix when read whole)."""
+    """Page text, plus the cropped columns (side-by-side columns mix when read whole).
+
+    Every page is cropped, so the supplier header is still found when pages are out of order.
+    """
     w, h = page.width, page.height
-    text = {"number": number, "full": page.extract_text(x_tolerance=2) or ""}
-    if number == 1:
-        text["left"] = page.crop((0, 0, w * 0.63, h)).extract_text(x_tolerance=2) or ""
-        text["right"] = page.crop((w * 0.63, 0, w, h)).extract_text(x_tolerance=2) or ""
-    if number == 4:
-        text["main"] = page.crop((0, 0, w * 0.745, h)).extract_text(x_tolerance=2) or ""
-    return text
+    crop = lambda x0, x1: page.crop((w * x0, 0, w * x1, h)).extract_text(x_tolerance=2) or ""
+    return {"number": number, "full": page.extract_text(x_tolerance=2) or "",
+            "left": crop(0, 0.63), "right": crop(0.63, 1), "main": crop(0, 0.745)}
 
 
 def is_password_error(e):
@@ -103,7 +103,7 @@ def is_password_error(e):
 
 def layout_recognised(pages):
     """Supplier header + footer on every page + 'Your meter information' section, all present."""
-    header = first_line(page_text(pages, 1, "left")) == "UNICORN WATER"
+    header = any(first_line(p["left"]) == "UNICORN WATER" for p in pages)
     footers = all(FOOTER.search(p["full"]) for p in pages)
     meter_info = any("Your meter information" in lines(p["full"]) for p in pages)
     return header and footers and meter_info
@@ -184,7 +184,25 @@ def read_record(rec, pages):
     for key, value, text in totals:
         rec["evidence"][key] = {"page": 4, "text": text, "value": value}
 
+    # Kept in evidence only: the checks compare it with the page 1 period.
+    pick(rec, "page4ChargePeriod", page4, 4,
+         rf"^Invoice Period: From ({SLASH_DATE}) to ({SLASH_DATE})$",
+         lambda m: both(slash_date(m.group(1)), slash_date(m.group(2))), show=" to ".join)
     read_statement(rec, page3, 3)
+    read_page_facts(rec, pages)
+
+
+def read_page_facts(rec, pages):
+    """Footer and 'Page N of M' of every page, kept in evidence so the checks can test page order."""
+    for page in pages:
+        n = page["number"]
+        if m := FOOTER.search(page["full"]):
+            rec["evidence"][f"footerPage{n}"] = {
+                "page": n, "text": m.group(0),
+                "value": {"account": m.group(1), "kind": m.group(2), "number": m.group(3)}}
+        if m := PAGE_MARKER.search(page["full"]):
+            rec["evidence"][f"pageMarkerPage{n}"] = {
+                "page": n, "text": m.group(0), "value": [int(m.group(1)), int(m.group(2))]}
 
 
 def read_page4(rec, text, page, credit):
@@ -332,7 +350,7 @@ def keep_as_suggestions(rec):
     """Unknown layout: nothing is trusted. Values stay in evidence, marked as suggestions only."""
     for source in rec["evidence"].values():
         source["suggested"] = True
-    keep = {"sourceFile", "readMethod", "documentType", "issues", "evidence"}
+    keep = {"sourceFile", "readMethod", "layout", "documentType", "issues", "evidence"}
     for key, value in empty_record(rec["sourceFile"]).items():
         if key not in keep:
             rec[key] = value

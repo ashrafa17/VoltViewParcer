@@ -4,8 +4,9 @@
 
 - Done: Phase 1 (setup). The libraries are installed, the expected-values table is turned into tests, and the 10 bill tests fail as planned because the parser is a stub.
 - Done: Phase 2 (read the bills). `app/parser.py` reads all 10 design bills; all 10 match the expected-values table. 23 tests pass.
-- Next: Phase 3 (check each bill).
-- Not started: Phases 3 to 8.
+- Done: Phase 3 (check each bill). `app/checks.py` runs every check in the brief. All 10 design bills pass except 003 and its credit note, which go to review for the odd estimate. Every broken copy is flagged or rejected. 47 tests pass.
+- Next: Phase 4 (link documents, then export).
+- Not started: Phases 4 to 8.
 
 ## Output
 
@@ -16,6 +17,10 @@
 - Phase 2: the page 4 bill totals (net, VAT, gross) are kept in evidence as `page4NetAmount`, `page4VatAmount` and `page4TotalAmount`, so Phase 3 can compare them with page 1.
 - Phase 2: `ledgerPosition` is `null` and `relatedDocuments` is empty until the linker (Phase 4) fills them. The `estimatedRead` note in the example comes from the checks (Phase 3).
 - Phase 2: `consumption.total` comes from the "Chargeable Water Consumption" column of "Your meter information". The per-read figures are kept separately, so Phase 3 can check that they add up.
+- Phase 3: `check_record(rec)` adds issues to the record and sets `reviewStatus` again. Every failed check is a `review` issue; an estimated read is a `note`. Issue types are grouped so Phase 4 can leave failed documents out of totals: `pages`, `missingValue`, `money`, `vat`, `sign`, `balance`, `period`, `reads`, `oddEstimate`, plus `unknownLayout` and `unreadableFile` from the parser.
+- Phase 3: each failed sum says what we expected and what the bill shows, in pounds (for example "We expected £953.65, but the bill shows £963.65."). `expected` and `actual` are stored as text.
+- Phase 3: the parser now also keeps each page's footer and "Page N of M" marker, and the page 4 billing period, in `evidence` (`footerPageN`, `pageMarkerPageN`, `page4ChargePeriod`), because the page checks need them.
+- Phase 3: with the checks, 004 now matches `example_record.json` on `reviewStatus` (`ok_with_notes`) and has the estimated-read note.
 
 ## Approach
 
@@ -29,6 +34,13 @@
 - Phase 2: page 4 is read line by line in sections (meter information, readings, charges, totals). In those sections any line that contains a digit and isn't a known row or column heading raises an `unrecognisedLine` issue.
 - Phase 2: a charge name containing "Sewerage" is wastewater and one containing "Water" is water. Any other name is kept, with its amounts, and raises an `unknownChargeType` issue.
 - Phase 2: `parse_file` never raises for a bad file. It returns a `rejected` record with a plain message, so a batch carries on past it.
+- Phase 3: each charge line is checked as rate × units rounded half-up to the penny = line net, then net + VAT = line total, then VAT = net × rate for its code (Z 0%, S 20%) within 1p. An unknown VAT code goes to review.
+- Phase 3: added beyond the brief, because they are cheap and catch a water/wastewater swap: water lines add up to page 1 water, wastewater lines to page 1 wastewater, and line VAT adds up to page 1 VAT.
+- Phase 3: the page check runs first. If any page is missing, out of order or from another document, the other checks are skipped. A shuffled bill otherwise gave 15 knock-on "couldn't read" messages that hid the real cause.
+- Phase 3: an unknown layout gets only the page check. So a bill with page 4 removed says "Page 4 of 4 is missing", not only "doesn't look like a Unicorn Water bill".
+- Phase 3: the supplier header is now looked for on every page, not only the first, so a shuffled bill is recognised as Unicorn Water and reported as out of order. This means every page is cropped.
+- Phase 3: the odd-estimate limit is `ODD_USE_LIMIT = 0.5` in `checks.py`. Daily use = usage ÷ days between the read dates.
+- Phase 3: broken copies are made two ways. Text changes (total, charge, reading, VAT code, label, date, CR) replace text in what pdfplumber reads from a real bill, as if the PDF said it. Page changes (remove page 4, shuffle, page from another bill) build real PDF files with pypdfium2, which pdfplumber already installs. Each text edit must find its text, or the test fails.
 
 ## Edge cases
 
@@ -40,6 +52,13 @@
 - Phase 2: blank lines are skipped on page 4. One blank line after a wrapped charge name had added a trailing space to the description; a test caught it.
 - Phase 2: an unknown layout keeps each label match in `evidence` with `suggested: true`. All record fields are left empty, including reads and charges.
 - Phase 2: a page with no text raises a `scan` issue (review). The OCR itself is Phase 8.
+- Phase 3: 003 and the credit note go to review. Their estimated period gives 18.2 m³ a day against 7.8 m³ in the actual period (more than 50% above). The other eight bills are within 1% between periods. Phase 4 turns this into a note once both are `cancelled_out`.
+- Phase 3: "Credits and rebilled charges" only appears on 005. When it is absent it counts as £0.00 in the balance check; the record still holds `null`.
+- Phase 3: "Please pay" is checked only on invoices and replacement invoices. The credit note has no "Please pay".
+- Phase 3: a credit note's reads are checked with the sign flipped: closing − opening = −usage.
+- Phase 3: days charged is compared with the days in the period, counting both ends (1 to 28 February = 28 days).
+- Phase 3: a valid bill with an unpaid balance (002 with £953.65 carried forward and "Please pay" £1,960.34) passes. The same bill with the balance not carried forward fails the balance check.
+- Phase 3: a real bug fixed. Clearing the fields of an unknown layout had set `layout` back to `unicorn_water_v1`. A test now checks it stays `null`.
 
 ## Trade-offs
 
@@ -49,3 +68,6 @@
 - Phase 2: any line in the charges table that has no digit and isn't a heading is joined onto the charge before it. That covers the wrapped "Volumetric"/"Metering". A new heading with no numbers would also be joined onto the previous charge's name. It would show up as an odd name, and no money would be lost.
 - Phase 2: the password test fakes pdfplumber's password error instead of using a real locked PDF, because none of the installed libraries can write one. The broken-file and blank-page tests use real files (a hand-written minimal PDF).
 - Phase 2: no checks are made on page order, page count or missing values yet. Those are Phase 3.
+- Phase 3: text changes are made to the extracted text, not by editing the PDF bytes. Editing text inside a PDF needs a PDF-writing library the project doesn't have. The checks see exactly what they would see from such a PDF.
+- Phase 3: when the pages are wrong, Hannah sees only the page problem. Once she uploads a corrected file, she'll see any other problems.
+- Phase 3: the page count comes from "Page N of M" on the bill, not a fixed 4, so a longer bill from this supplier is not wrongly flagged.
