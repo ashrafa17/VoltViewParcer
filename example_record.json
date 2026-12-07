@@ -1,0 +1,65 @@
+{
+  "schemaVersion": "1.0",
+  "sourceFile": "2025-03-10_20010472004.pdf",
+  "readMethod": "text_layer",
+  "layout": "unicorn_water_v1",
+  "documentType": "replacement_invoice",
+  "reviewStatus": "ok_with_notes",
+  "ledgerPosition": "current",
+  "supplierName": "Unicorn Water",
+  "customerName": "CLOUDBERRY HOSPITALITY LIMITED",
+  "supplierAccountNumber": "7042861",
+  "siteAddress": "17 LANTERN QUAY, MERROWVALE, ZZ4 7QX",
+  "invoiceNumber": "20010472004",
+  "invoiceDate": "2025-03-10",
+  "dueDate": "2025-03-15",
+  "chargeStartDate": "2025-02-01",
+  "chargeEndDate": "2025-02-28",
+  "currency": "GBP",
+  "waterAmount": 541.41,
+  "wastewaterAmount": 358.51,
+  "sundryAmount": 0.0,
+  "netAmount": 899.92,
+  "vatAmount": 0.0,
+  "totalAmount": 899.92,
+  "previousBalance": 0.0,
+  "paymentsReceived": 0.0,
+  "creditsAndRebills": null,
+  "balanceBroughtForward": 0.0,
+  "amountToPay": 899.92,
+  "consumption": {"total": 219, "unit": "m3", "hasEstimate": true},
+  "relatedDocuments": [
+    {"relation": "replaces", "number": "20010472003", "inBatch": true},
+    {"relation": "related_credit_note", "number": "30000158001", "inBatch": true, "note": "cancels 20010472003"}
+  ],
+  "supplyPoints": [
+    {"supplyType": "water", "spid": "9900042861W17"},
+    {"supplyType": "wastewater", "spid": "9900042861S25", "returnToSewerPercent": 95.0}
+  ],
+  "meterReadings": [
+    {"meterSerialNumber": "980764231", "startDate": "2025-02-01", "startReading": 14857, "startType": "estimated", "endDate": "2025-02-23", "endReading": 15029, "endType": "actual", "consumption": 172, "page": 4, "text": "980764231 14857 E 01/02/2025 15029 V 23/02/2025 172"},
+    {"meterSerialNumber": "980764231", "startDate": "2025-02-23", "startReading": 15029, "startType": "actual", "endDate": "2025-03-01", "endReading": 15076, "endType": "actual", "consumption": 47, "page": 4, "text": "980764231 15029 V 23/02/2025 15076 V 01/03/2025 47"}
+  ],
+  "charges": [
+    {"category": "wastewater", "description": "Metered Foul Sewerage Volumetric", "chargeType": "retail", "quantity": 163.4, "unit": "m3", "rate": 1.6925, "netAmount": 276.55, "vatCode": "Z", "vatRate": 0, "vatAmount": 0.0, "totalAmount": 276.55, "page": 4, "text": "Metered Foul Sewerage (R) 1.692500 163.4 M3 276.55 Z 0.00 276.55"},
+    {"category": "wastewater", "description": "Metered Foul Sewerage Volumetric", "chargeType": "retail", "quantity": 44.65, "unit": "m3", "rate": 1.6925, "netAmount": 75.57, "vatCode": "Z", "vatRate": 0, "vatAmount": 0.0, "totalAmount": 75.57, "page": 4, "text": "Metered Foul Sewerage (R) 1.692500 44.65 M3 75.57 Z 0.00 75.57"},
+    {"category": "water", "description": "Potable Water Volumetric", "chargeType": "retail", "quantity": 172.0, "unit": "m3", "rate": 2.4722, "netAmount": 425.22, "vatCode": "Z", "vatRate": 0, "vatAmount": 0.0, "totalAmount": 425.22, "page": 4, "text": "Potable Water Volumetric (R) 2.472200 172 M3 425.22 Z 0.00 425.22"},
+    {"category": "water", "description": "Potable Water Volumetric", "chargeType": "retail", "quantity": 47.0, "unit": "m3", "rate": 2.4722, "netAmount": 116.19, "vatCode": "Z", "vatRate": 0, "vatAmount": 0.0, "totalAmount": 116.19, "page": 4, "text": "Potable Water Volumetric (R) 2.472200 47 M3 116.19 Z 0.00 116.19"},
+    {"category": "wastewater", "description": "Metered Foul Sewerage Metering", "chargeType": "retail", "quantity": 28.0, "unit": "days", "rate": 0.228192, "netAmount": 6.39, "vatCode": "Z", "vatRate": 0, "vatAmount": 0.0, "totalAmount": 6.39, "page": 4, "text": "Metered Foul Sewerage (R) 0.228192 28 DAYS 6.39 Z 0.00 6.39"}
+  ],
+  "statementLines": [],
+  "issues": [
+    {"type": "estimatedRead", "severity": "note", "description": "This bill starts from an estimated meter reading (14857 on 01/02/2025).", "expected": null, "actual": null}
+  ],
+  "evidence": {
+    "invoiceNumber": {"page": 1, "text": "Bill number 20010472004"},
+    "invoiceDate": {"page": 1, "text": "Bill Date / Tax Point 10 March 2025"},
+    "dueDate": {"page": 1, "text": "due by 15 March 2025"},
+    "chargePeriod": {"page": 1, "text": "For the period 01 February 2025 - 28 February 2025"},
+    "supplierAccountNumber": {"page": 1, "text": "Account Number 7042861"},
+    "netAmount": {"page": 1, "text": "Total charge £899.92"},
+    "vatAmount": {"page": 1, "text": "VAT £0.00"},
+    "totalAmount": {"page": 1, "text": "Total Charges £899.92"},
+    "amountToPay": {"page": 1, "text": "Please pay £899.92"}
+  }
+}

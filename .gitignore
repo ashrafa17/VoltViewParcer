@@ -1,0 +1,51 @@
+# Customer bills: never commit
+bills/
+**/bills/
+
+# Word documents (and Word lock files)
+*.doc
+*.docx
+*.docm
+*.dot
+*.dotx
+*.rtf
+~$*
+
+# Passwords, keys and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.cer
+*.jks
+*.keystore
+id_rsa*
+id_ed25519*
+*secret*
+*secrets*
+*password*
+*passwords*
+*credential*
+*credentials*
+*token*
+*.kdbx
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Node
+node_modules/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
