@@ -148,3 +148,24 @@ def test_real_bills_pass_every_check(path):
     number = rec["invoiceNumber"]
     assert review_types(rec) == EXPECTED_REVIEW.get(number, set())
     assert "estimatedRead" in {i["type"] for i in rec["issues"]}   # all 10 have an estimated read
+
+
+# ---------- review fixes ----------
+
+def test_badly_grouped_amount_is_left_empty_and_flagged(monkeypatch):
+    rec = read_with_edits(monkeypatch, bill("20010472001"), [(1, "Total Charges £953.65", "Total Charges £9,53.65")])
+    assert rec["totalAmount"] is None
+    assert rec["reviewStatus"] == "needs_review"
+    assert any("Total Charges £9,53.65" in str(i["actual"]) for i in rec["issues"])
+
+
+def test_unexpected_error_in_a_check_flags_only_that_document(monkeypatch):
+    from app import checks
+
+    def explode(rec):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(checks, "check_lines", explode)
+    rec = check_record(parse_file(bill("20010472001")))
+    assert rec["reviewStatus"] == "needs_review"
+    assert "checkFailed" in review_types(rec)

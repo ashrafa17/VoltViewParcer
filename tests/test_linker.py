@@ -166,3 +166,37 @@ def test_linking_twice_gives_the_same_answer():
 def test_period_across_months_keeps_both_months(start, end, label):
     from app.linker import month_label
     assert month_label({"chargeStartDate": start, "chargeEndDate": end}) == label
+
+
+# ---------- review fixes ----------
+
+def test_mismatched_credit_without_replacement_flags_both_and_month_is_provisional():
+    invoice, credit = upload("20010472003", "30000158001")
+    credit["totalAmount"] = Decimal("-2000.00")
+    result = link([invoice, credit])
+    assert positions(result) == {"20010472003": "current", "30000158001": "unresolved"}
+    assert "creditNotMatched" in issue_types(result, "20010472003")
+    assert "creditNotMatched" in issue_types(result, "30000158001")
+    assert result["totals"]["total"] == Decimal("1152.89")
+    assert month(result, "February 2025")["state"] == "Provisional"
+
+
+def test_mismatched_credit_with_replacement_counts_only_the_replacement():
+    invoice, replacement, credit = upload("20010472003", "20010472004", "30000158001")
+    credit["totalAmount"] = Decimal("-1000.00")
+    result = link([invoice, replacement, credit])
+    assert positions(result) == {"20010472003": "unresolved", "20010472004": "current",
+                                 "30000158001": "unresolved"}
+    assert "creditNotMatched" in issue_types(result, "20010472003")
+    assert "creditNotMatched" in issue_types(result, "30000158001")
+    assert result["totals"]["total"] == Decimal("899.92")
+    assert month(result, "February 2025")["state"] == "Provisional"
+
+
+@pytest.mark.parametrize("field", ["chargeStartDate", "chargeEndDate", "supplierAccountNumber"])
+def test_missing_value_is_never_a_match(field):
+    invoice, credit = upload("20010472003", "30000158001")
+    invoice[field] = credit[field] = None   # equal, but missing
+    result = link([invoice, credit])
+    assert positions(result)["30000158001"] == "unresolved"
+    assert positions(result)["20010472003"] != "cancelled_out"

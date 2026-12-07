@@ -6,7 +6,7 @@ This code only knows each column by its field key (for example "periodFrom").
 import json
 import re
 from datetime import date
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from io import BytesIO
 from pathlib import Path
 
@@ -131,7 +131,7 @@ def read_row(r, m):
         "from": day(m["startDate"]), "openingRead": m["startReading"], "openingType": word(m["startType"]),
         "to": day(m["endDate"]), "closingRead": m["endReading"], "closingType": word(m["endType"]),
         "usage": m["consumption"],
-        "perDay": (Decimal(m["consumption"]) / days).quantize(Decimal("0.01")) if days > 0 else None,
+        "perDay": (Decimal(m["consumption"]) / days).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP) if days > 0 else None,
         "ledgerPosition": word(r["ledgerPosition"]), "page": m["page"], "source": m["text"],
     }
 

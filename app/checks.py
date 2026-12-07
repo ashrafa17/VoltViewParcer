@@ -33,11 +33,17 @@ def check_record(rec):
     """
     if rec["reviewStatus"] == "rejected":
         return rec
-    before = len(rec["issues"])
-    check_pages(rec)
-    if rec["layout"] is not None and len(rec["issues"]) == before:
-        for check in (check_missing, check_lines, check_totals, check_sign, check_balance, check_period, check_reads):
-            check(rec)
+    try:
+        before = len(rec["issues"])
+        check_pages(rec)
+        if rec["layout"] is not None and len(rec["issues"]) == before:
+            for check in (check_missing, check_lines, check_totals, check_sign, check_balance, check_period,
+                          check_reads):
+                check(rec)
+    except Exception:
+        # One document must never stop the batch. The linker leaves a checkFailed document out of the totals.
+        fail(rec, "checkFailed", "Something went wrong while checking this bill, so it couldn't be fully "
+                                 "checked. Please check it by hand.", None, None)
     rec["reviewStatus"] = review_status(rec["issues"])
     return rec
 

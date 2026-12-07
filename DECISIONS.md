@@ -7,6 +7,7 @@
 - Done: Phase 3 (check each bill). `app/checks.py` runs every check in the brief. All 10 design bills pass except 003 and its credit note, which go to review for the odd estimate. Every broken copy is flagged or rejected. 47 tests pass.
 - Done: Phase 4a (linking). `app/linker.py` links documents and makes monthly totals. All 10 together come to £9,212.63 and 2,105 m³, and February is one row of £899.92. All nine uploads in the brief behave as described. 64 tests pass.
 - Done: Phase 4b (Excel). `app/export.py` and `mappings/cloudberry.json` write the six tabs. Reopened in code, the Monthly summary adds up to £9,212.63, February is one row of £899.92, and All documents shows the three February rows together. 78 tests pass.
+- Done: review fixes after Phase 4b. A code review found 7 problems. Each one got a test that failed first, then a fix. 99 tests pass, and the 10 bills still give £9,212.63 and 2,105 m³, with February at £899.92 and 219 m³.
 - Next: Phase 5 (blind run).
 - Not started: Phases 5 to 8.
 
@@ -31,6 +32,8 @@
 - Phase 4b: Sources lists every evidence entry: labelled values, page 4 totals, the page 4 period, and each page's footer and page number. Charge and read lines have their source text in their own tabs.
 - Phase 4b: the Monthly summary's Documents column lists every document in that billing period, including cancelled ones. February shows "20010472003, 20010472004, 30000158001" with the note "20010472003 cancelled out; 30000158001 cancelled out".
 - Phase 4b: the file for the 10 design bills is saved at `results/design_10_bills.xlsx`.
+- Review fixes: a rejected file has `layout: null`. Before, it still said `unicorn_water_v1`.
+- Review fixes: a document with a page that has no text has `readMethod: null`, because not all of it was read from the text layer. Phase 8 sets `ocr` when it reads the scan.
 
 ## Approach
 
@@ -64,6 +67,12 @@
 - Phase 4b: document, account, meter and SPID numbers are text (format `@`). Dates are real dates (dd/mm/yyyy). Money is a number (`#,##0.00`), and rates keep 6 decimals. Every tab has its header row frozen and filters on, and column widths fit the longest value (10 to 60 characters).
 - Phase 4b: All documents is sorted by period start, then issue date, then type (invoice, credit note, replacement), so 003, its credit note and 004 sit together.
 - Phase 4b: an unknown column key is refused with an error, and locked columns are always added back. This is ready for the column picker in Phase 7b.
+- Review fixes: rates, units and the return-to-sewer % must be digits with at most one decimal point. A value like `2.472.200` no longer matches the row, so the row raises `unrecognisedLine` (review) and nothing is guessed. Before, it crashed the parse.
+- Review fixes: money must be grouped correctly: `1,152.89` or `1152.89`. Anything else, such as `1,15,2.89`, doesn't match. A page 1 summary label whose amount doesn't match is left empty, with an `unreadableValue` issue quoting the line.
+- Review fixes: any unexpected error while reading a file rejects that file only, with no values kept. Any unexpected error while checking a document adds a `checkFailed` review issue, and the linker leaves that document out of the totals. One file never stops the batch.
+- Review fixes: a credit note matches its invoice only if account, both period dates and both totals are present and equal. A missing value is never a match. Before, two missing periods counted as equal.
+- Review fixes: when a credit note names an invoice but doesn't match it, both are flagged (`creditNotMatched`, review). With no replacement uploaded, the invoice stays `current` and the credit note is `unresolved`. If a replacement says it replaces that invoice after that credit note, only the replacement is counted: the original and the credit note are both `unresolved`. Either way the month is Provisional.
+- Review fixes: m³ per day is rounded half-up, the same as money.
 
 ## Edge cases
 
@@ -91,6 +100,8 @@
 - Phase 4b: "Needs review" is both a tab name (from the mapping) and the friendly word for the `needs_review` status (in the code). The names test allows status words.
 - Phase 4b: m³ per day uses the days between the two read dates, so it is blank if they are the same day or reversed. For a credit note it is negative, like its usage.
 - Phase 4b: a rejected file has no document number or period, so it sorts to the end of All documents with blank locked columns. Its file name is shown in Needs review (and in the File name column under Everything).
+- Review fixes: before the fix, 003 + 004 + a credit note that didn't match counted 003 and 004 together (£2,052.81 for February). Now February counts only 004 (£899.92), marked Provisional.
+- Review fixes: a partial credit (`adjustment`) with no replacement still works as before. It is counted and flagged, and the invoice stays `current`. If a replacement is uploaded too, the partial credit and the original both become `unresolved`.
 
 ## Trade-offs
 
@@ -108,3 +119,5 @@
 - Phase 4a: gap and read-carry-over issues are `review`, but they don't leave the bill out of the totals. That keeps to the brief's list of checks that do.
 - Phase 4b: no total row on the Monthly summary. It would be counted twice by anyone who adds up the column, and it would be sorted in with the months by the filters. The totals are in `link`'s `totals` for the page in Phase 6.
 - Phase 4b: `results/*.xlsx` is added to `.gitignore`, because the Excel files hold customer bill data, the same as `bills/`.
+- Review fixes: an unexpected reading error rejects the whole file rather than keeping the values read before the error, because a half-read record could look complete.
+- Review fixes: the linker and the export are not protected the same way. They work on the whole upload, not one file, so an error there is a bug to fix, not a bad file.

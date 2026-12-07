@@ -1,8 +1,10 @@
 """Phase 2 rules: bad files, scans, unknown layouts, conflicts and unrecognised lines."""
+import re
 from decimal import Decimal
 from pathlib import Path
 
 import pdfplumber
+import pytest
 from pdfminer.pdfdocument import PDFPasswordIncorrect
 from pdfplumber.utils.exceptions import PdfminerException
 
@@ -149,3 +151,50 @@ def test_credit_note_lines_on_page4_become_negative():
     assert rec["charges"][0]["netAmount"] == Decimal("-276.55")
     assert rec["meterReadings"][0]["consumption"] == -172
     assert rec["meterReadings"][0]["startReading"] == 14857
+
+
+# ---------- review fixes ----------
+
+def test_malformed_number_in_a_charge_line_is_flagged_not_a_crash():
+    rec = read_page4(charge_extra="Potable Water Volumetric (R) 2.472.200 47 M3 116.19 Z 0.00 116.19")
+    assert issue_types(rec) == ["unrecognisedLine"]
+    assert len(rec["charges"]) == 1   # only the good line; the bad one is not guessed
+
+
+def test_malformed_return_to_sewer_is_flagged_not_a_crash():
+    rec = parser.empty_record("x.pdf")
+    meters, _ = parser.read_page4(rec, "Your meter information\n980764231 15 219 95.0.0", 4, credit=False)
+    assert meters == [] and issue_types(rec) == ["unrecognisedLine"]
+
+
+def test_unexpected_error_rejects_only_that_file(monkeypatch):
+    real_read_record = parser.read_record
+
+    def explode_on_001(rec, pages):
+        if rec["sourceFile"].endswith("20010472001.pdf"):
+            raise RuntimeError("boom")
+        real_read_record(rec, pages)
+
+    monkeypatch.setattr(parser, "read_record", explode_on_001)
+    paths = [next(DESIGN.glob(f"*_{n}.pdf")) for n in ("20010472001", "20010472002")]
+    bad, good = [parse_file(p) for p in paths]
+    assert bad["reviewStatus"] == "rejected" and bad["totalAmount"] is None
+    assert good["totalAmount"] == Decimal("1006.69")
+
+
+def test_rejected_file_has_no_layout(tmp_path):
+    fake = tmp_path / "bill.pdf"
+    fake.write_text("This is not a PDF")
+    assert parse_file(fake)["layout"] is None
+
+
+def test_scanned_page_is_not_called_text_layer(tmp_path):
+    rec = parse_file(make_pdf(tmp_path / "scan.pdf", [[(420, 700, "Account Number 1234567")], []]))
+    assert rec["readMethod"] != "text_layer"
+
+
+@pytest.mark.parametrize("amount,ok", [
+    ("1,152.89", True), ("1152.89", True), ("0.00", True), ("12,345,678.90", True),
+    ("1,15,2.89", False), (",,5.00", False), ("1,1152.89", False), ("1152.8", False)])
+def test_money_must_be_correctly_grouped(amount, ok):
+    assert bool(re.fullmatch(parser.MONEY, amount)) == ok

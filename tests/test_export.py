@@ -139,3 +139,11 @@ def test_no_excel_names_in_the_code():
     for module in ("parser", "checks", "linker", "export"):
         source = (ROOT / "app" / f"{module}.py").read_text(encoding="utf-8")
         assert [n for n in names if f'"{n}"' in source] == [], module
+
+
+def test_m3_per_day_rounds_half_up():
+    from app.export import read_row
+    rec = {"invoiceNumber": "1", "ledgerPosition": "current"}
+    read = {"meterSerialNumber": "9", "startDate": "2025-01-01", "endDate": "2025-01-09", "startReading": 0,
+            "endReading": 1, "startType": "actual", "endType": "actual", "consumption": 1, "page": 4, "text": ""}
+    assert read_row(rec, read)["perDay"] == Decimal("0.13")   # 1 m³ over 8 days = 0.125

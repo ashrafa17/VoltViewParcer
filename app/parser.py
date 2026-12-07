@@ -13,7 +13,8 @@ from pdfminer.pdfdocument import PDFPasswordIncorrect
 
 DATE = r"\d{2} [A-Z][a-z]+ \d{4}"          # 10 March 2025
 SLASH_DATE = r"\d{2}/\d{2}/\d{4}"           # 10/03/2025
-MONEY = r"[\d,]+\.\d{2}"                    # 1,152.89
+MONEY = r"(?:\d{1,3}(?:,\d{3})+|\d+)\.\d{2}"  # 1,152.89 or 1152.89; badly grouped commas don't match
+NUMBER = r"\d+(?:\.\d+)?"                  # 2.472200, 163.4, 95.00; never "2.472.200"
 
 # Page 1 summary labels -> record field. Matched as whole lines, capitals exactly as printed.
 SUMMARY_LABELS = {
@@ -39,11 +40,11 @@ TABLE_HEADINGS = ("Number Size (mm)", "Volumetric Unit", "Charges Rate", "Fixed 
 
 FOOTER = re.compile(r"Account (\d+) \| (Bill|Credit note) (\d+)")
 PAGE_MARKER = re.compile(r"Page (\d+) of (\d+)")
-METER_INFO_LINE = re.compile(r"^(\d{6,12}) (\d+) (\d+) ([\d.]+)$")
+METER_INFO_LINE = re.compile(rf"^(\d{{6,12}}) (\d+) (\d+) ({NUMBER})$")
 READ_LINE = re.compile(
     rf"^(\d{{6,12}}) (\d+) ([A-Z]) ({SLASH_DATE}) (\d+) ([A-Z]) ({SLASH_DATE}) (-?\d+)$")
 CHARGE_LINE = re.compile(
-    rf"^(.+?)\s*\(([A-Z])\)\s*([\d.]+)\s+([\d.]+) (M3|DAYS)\s+({MONEY})\s+([A-Z])\s+({MONEY})\s+({MONEY})$")
+    rf"^(.+?)\s*\(([A-Z])\)\s*({NUMBER})\s+({NUMBER}) (M3|DAYS)\s+({MONEY})\s+([A-Z])\s+({MONEY})\s+({MONEY})$")
 TOTALS_LINE = re.compile(rf"^({MONEY})( CR)? ({MONEY})( CR)? ({MONEY})( CR)?$")
 # Other documents named on page 3, read after joining the lines (the wording wraps).
 CANCELS = re.compile(r"cancels invoice (\d+) in full")
@@ -68,20 +69,26 @@ def parse_file(path):
     if not pages:
         return reject(rec, "This PDF has no pages.")
 
-    for page in pages:
-        if not page["full"].strip():
-            add_issue(rec, "scan", "review",
-                      f"Page {page['number']} has no text. It may be a scanned image, so it could not be read.")
+    try:
+        for page in pages:
+            if not page["full"].strip():
+                rec["readMethod"] = None   # not all of it came from the text layer; OCR is Phase 8
+                add_issue(rec, "scan", "review",
+                          f"Page {page['number']} has no text. It may be a scanned image, so it could not be read.")
 
-    read_record(rec, pages)
+        read_record(rec, pages)
 
-    if not layout_recognised(pages):
-        rec["layout"] = None
-        rec["documentType"] = "unknown"
-        keep_as_suggestions(rec)
-        add_issue(rec, "unknownLayout", "review",
-                  "This doesn't look like a Unicorn Water bill we know. Any values found are kept as "
-                  "suggestions only. Please check it by hand.")
+        if not layout_recognised(pages):
+            rec["layout"] = None
+            rec["documentType"] = "unknown"
+            keep_as_suggestions(rec)
+            add_issue(rec, "unknownLayout", "review",
+                      "This doesn't look like a Unicorn Water bill we know. Any values found are kept as "
+                      "suggestions only. Please check it by hand.")
+    except Exception:
+        # One file must never stop the batch: anything unexpected rejects this file only, with no values.
+        return reject(empty_record(path.name), "Something went wrong while reading this file, so none of "
+                                               "its values were used. Please check it by hand.")
 
     rec["reviewStatus"] = review_status(rec["issues"])
     return rec
@@ -157,6 +164,13 @@ def read_record(rec, pages):
     for label, field in SUMMARY_LABELS.items():
         rec[field] = pick(rec, field, left, 1, rf"^{re.escape(label)} £?({MONEY})( CR)?$",
                           lambda m: to_money(m.group(1), m.group(2)))
+        if rec[field] is None:
+            # The label is there but its amount isn't a well-formed one (e.g. "£9,53.65"): flag, don't guess.
+            for line in lines(left):
+                if line.startswith(label + " ") and field not in rec["evidence"]:
+                    add_issue(rec, "unreadableValue", "review",
+                              f"'{label}' is on the bill but its amount couldn't be read, so it was left empty.",
+                              None, line)
 
     if first_line(left) == "UNICORN WATER":
         rec["supplierName"] = "Unicorn Water"
@@ -384,6 +398,7 @@ def keep_as_suggestions(rec):
 
 def reject(rec, message):
     rec["readMethod"] = None
+    rec["layout"] = None
     add_issue(rec, "unreadableFile", "reject", message)
     rec["reviewStatus"] = "rejected"
     return rec

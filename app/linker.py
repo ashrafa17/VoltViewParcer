@@ -13,7 +13,8 @@ from app.parser import add_issue, review_status
 INVOICES = ("invoice", "replacement_invoice")
 COUNTED = ("current", "adjustment")
 # A document that failed one of these checks is left out of the totals, and its month is Provisional.
-LEAVE_OUT = {"pages", "missingValue", "money", "vat", "sign", "balance", "unknownLayout", "unreadableFile", "scan"}
+LEAVE_OUT = {"pages", "missingValue", "money", "vat", "sign", "balance", "unknownLayout", "unreadableFile", "scan",
+             "checkFailed"}
 # Issues the linker adds. They are removed before linking again.
 LINKER_ISSUES = {"duplicate", "sameNumberDifferentFigures", "creditNotMatched", "partialCredit",
                  "cancelledByMissingCredit", "gap", "overlap", "readsDontCarryOver", "notCheckedAlone"}
@@ -131,13 +132,16 @@ def link_credit(credit, docs, ambiguous, note_missing):
         unmatched(credit, f"This credit note cancels {target}, which wasn't uploaded, so it isn't counted.")
         return
     invoice = docs[target]
-    same_account = credit["supplierAccountNumber"] == invoice["supplierAccountNumber"]
-    same_period = period(credit) == period(invoice)
+    # A missing value is never a match: account, both period dates and both totals must be present.
+    same_account = present(credit["supplierAccountNumber"]) and \
+        credit["supplierAccountNumber"] == invoice["supplierAccountNumber"]
+    same_period = present(*period(credit), *period(invoice)) and period(credit) == period(invoice)
     credit_total, invoice_total = credit["totalAmount"], invoice["totalAmount"]
     if invoice["documentType"] not in INVOICES or not (same_account and same_period) \
             or credit_total is None or invoice_total is None:
-        unmatched(credit, f"This credit note names {target}, but its account or billing period doesn't match, "
-                          "so it isn't counted.")
+        unmatched(credit, f"This credit note names {target}, but its account, billing period or total doesn't "
+                          "match or couldn't be read, so it isn't counted.")
+        flag_invoice(invoice, number)
     elif credit_total == -invoice_total:
         credit["ledgerPosition"] = invoice["ledgerPosition"] = "cancelled_out"
     elif 0 < -credit_total < invoice_total:
@@ -148,6 +152,12 @@ def link_credit(credit, docs, ambiguous, note_missing):
     else:
         unmatched(credit, f"This credit note's amount doesn't match {target}, so it isn't counted.",
                   str(-invoice_total), str(credit_total))
+        flag_invoice(invoice, number)
+
+
+def flag_invoice(invoice, credit_number):
+    add_issue(invoice, "creditNotMatched", "review",
+              f"Credit note {credit_number} names this bill but doesn't match it. Please check both with the supplier.")
 
 
 def link_replacement(replacement, docs, ambiguous, note_missing):
@@ -159,6 +169,15 @@ def link_replacement(replacement, docs, ambiguous, note_missing):
         if original not in docs and original not in ambiguous:
             note_missing(original, number, month)
     for credit in credits:
+        if credit in docs and docs[credit]["ledgerPosition"] != "cancelled_out":
+            # The credit note is here but didn't cancel the original. This bill replaces the original,
+            # so only this bill is counted; the original and the credit note wait for a check.
+            for doc in [docs[credit]] + [docs[o] for o in originals if o in docs]:
+                doc["ledgerPosition"] = "unresolved"
+                add_issue(doc, "creditNotMatched", "review",
+                          f"{number} replaces {', '.join(originals)} after credit note {credit}, but the credit "
+                          "note doesn't match. Only the replacement is counted. Please check with the supplier.")
+            continue
         if credit in docs or credit in ambiguous:
             continue
         note_missing(credit, number, month)
@@ -252,6 +271,10 @@ def monthly_totals(records, missing):
 
 def figures(rec):
     return [rec[f] for f in FIGURES] + [rec["consumption"]["total"]]
+
+
+def present(*values):
+    return all(v is not None for v in values)
 
 
 def period(rec):
