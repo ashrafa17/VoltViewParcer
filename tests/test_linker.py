@@ -200,3 +200,39 @@ def test_missing_value_is_never_a_match(field):
     result = link([invoice, credit])
     assert positions(result)["30000158001"] == "unresolved"
     assert positions(result)["20010472003"] != "cancelled_out"
+
+
+@pytest.mark.parametrize("which", ["invoice", "credit"])
+def test_missing_amount_is_never_a_match(which):
+    invoice, credit = upload("20010472003", "30000158001")
+    doc = invoice if which == "invoice" else credit
+    doc["totalAmount"] = None
+    add_issue(doc, "missingValue", "review", "We couldn't read the total charges on this bill.")  # as the checks would
+    result = link([invoice, credit])
+    assert positions(result)["30000158001"] == "unresolved"
+    assert positions(result)["20010472003"] != "cancelled_out"
+
+
+def test_partial_credit_with_replacement_counts_only_the_replacement():
+    invoice, replacement, credit = upload("20010472003", "20010472004", "30000158001")
+    credit["totalAmount"] = Decimal("-500.00")   # smaller, same account and period: an adjustment on its own
+    result = link([invoice, replacement, credit])
+    assert positions(result) == {"20010472003": "unresolved", "20010472004": "current",
+                                 "30000158001": "unresolved"}
+    assert "creditNotMatched" in issue_types(result, "20010472003")
+    assert "creditNotMatched" in issue_types(result, "30000158001")
+    assert result["totals"]["total"] == Decimal("899.92")
+    assert month(result, "February 2025")["state"] == "Provisional"
+
+
+@pytest.mark.parametrize("field", ["totalAmount", "netAmount", "waterAmount", "consumption"])
+def test_empty_value_without_a_flag_is_left_out_not_a_crash(field):
+    """Records sent back to the server (Phase 6) may have been edited, so a missing value may carry no flag."""
+    good, edited = upload("20010472001", "20010472002")
+    if field == "consumption":
+        edited["consumption"]["total"] = None
+    else:
+        edited[field] = None
+    result = link([good, edited])
+    assert result["totals"]["total"] == Decimal("953.65")
+    assert month(result, "January 2025")["state"] == "Provisional"

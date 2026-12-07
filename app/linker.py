@@ -224,7 +224,10 @@ def check_continuity(current):
 
 
 def is_counted(rec):
-    return rec["ledgerPosition"] in COUNTED and not any(i["type"] in LEAVE_OUT for i in rec["issues"])
+    # The checks flag a missing value, but records sent back to the server may have lost that flag.
+    summed = [rec[field] for field in MONEY.values()] + [rec["consumption"]["total"]]
+    return rec["ledgerPosition"] in COUNTED and present(*summed) \
+        and not any(i["type"] in LEAVE_OUT for i in rec["issues"])
 
 
 def monthly_totals(records, missing):

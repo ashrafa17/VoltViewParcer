@@ -8,6 +8,7 @@
 - Done: Phase 4a (linking). `app/linker.py` links documents and makes monthly totals. All 10 together come to £9,212.63 and 2,105 m³, and February is one row of £899.92. All nine uploads in the brief behave as described. 64 tests pass.
 - Done: Phase 4b (Excel). `app/export.py` and `mappings/cloudberry.json` write the six tabs. Reopened in code, the Monthly summary adds up to £9,212.63, February is one row of £899.92, and All documents shows the three February rows together. 78 tests pass.
 - Done: review fixes after Phase 4b. A code review found 7 problems. Each one got a test that failed first, then a fix. 99 tests pass, and the 10 bills still give £9,212.63 and 2,105 m³, with February at £899.92 and 219 m³.
+- Done: Amendments added to `claude_code_prompt.md`. Section B is fully tested now, with two more tests (a missing amount is never a match; a partial credit plus a replacement counts only the replacement), and the linker has a guard for missing values. 106 tests pass.
 - Next: Phase 5 (blind run).
 - Not started: Phases 5 to 8.
 
@@ -73,6 +74,7 @@
 - Review fixes: a credit note matches its invoice only if account, both period dates and both totals are present and equal. A missing value is never a match. Before, two missing periods counted as equal.
 - Review fixes: when a credit note names an invoice but doesn't match it, both are flagged (`creditNotMatched`, review). With no replacement uploaded, the invoice stays `current` and the credit note is `unresolved`. If a replacement says it replaces that invoice after that credit note, only the replacement is counted: the original and the credit note are both `unresolved`. Either way the month is Provisional.
 - Review fixes: m³ per day is rounded half-up, the same as money.
+- Amendments: a document is counted only if every value the totals add up is present (water, wastewater, sundry, net, VAT, total and usage). The checks already flag missing values, but records sent back to the server in Phase 6 may have lost that flag. Such a document is left out, its month is Provisional, and the linker no longer crashes.
 
 ## Edge cases
 
@@ -102,6 +104,7 @@
 - Phase 4b: a rejected file has no document number or period, so it sorts to the end of All documents with blank locked columns. Its file name is shown in Needs review (and in the File name column under Everything).
 - Review fixes: before the fix, 003 + 004 + a credit note that didn't match counted 003 and 004 together (£2,052.81 for February). Now February counts only 004 (£899.92), marked Provisional.
 - Review fixes: a partial credit (`adjustment`) with no replacement still works as before. It is counted and flagged, and the invoice stays `current`. If a replacement is uploaded too, the partial credit and the original both become `unresolved`.
+- Amendments: a credit smaller than its invoice, with the same account and period, stays an `adjustment` when it is uploaded alone with the invoice. If a replacement says it replaces that invoice, only the replacement is counted: the invoice and the credit are both `unresolved` and flagged, and the month is Provisional. A test covers both cases.
 
 ## Trade-offs
 
