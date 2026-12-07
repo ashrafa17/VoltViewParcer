@@ -1,0 +1,437 @@
+{
+  "tabs": [
+    {
+      "key": "monthly",
+      "name": "Monthly summary",
+      "columns": [
+        {
+          "field": "month",
+          "header": "Month"
+        },
+        {
+          "field": "usage",
+          "header": "Usage (m³)"
+        },
+        {
+          "field": "water",
+          "header": "Water (£)"
+        },
+        {
+          "field": "wastewater",
+          "header": "Wastewater (£)"
+        },
+        {
+          "field": "sundry",
+          "header": "Sundry (£)"
+        },
+        {
+          "field": "net",
+          "header": "Net (£)"
+        },
+        {
+          "field": "vat",
+          "header": "VAT (£)"
+        },
+        {
+          "field": "total",
+          "header": "Total (£)"
+        },
+        {
+          "field": "documents",
+          "header": "Documents"
+        },
+        {
+          "field": "state",
+          "header": "State"
+        },
+        {
+          "field": "note",
+          "header": "Note"
+        }
+      ]
+    },
+    {
+      "key": "documents",
+      "name": "All documents",
+      "columns": [
+        {
+          "field": "number",
+          "header": "Document number"
+        },
+        {
+          "field": "type",
+          "header": "Type"
+        },
+        {
+          "field": "periodFrom",
+          "header": "Billing period from"
+        },
+        {
+          "field": "periodTo",
+          "header": "Billing period to"
+        },
+        {
+          "field": "reviewStatus",
+          "header": "Review status"
+        },
+        {
+          "field": "ledgerPosition",
+          "header": "Ledger position"
+        },
+        {
+          "field": "total",
+          "header": "Total (£)"
+        },
+        {
+          "field": "issueDate",
+          "header": "Issue date"
+        },
+        {
+          "field": "dueDate",
+          "header": "Due date"
+        },
+        {
+          "field": "site",
+          "header": "Site"
+        },
+        {
+          "field": "usage",
+          "header": "Usage (m³)"
+        },
+        {
+          "field": "estimated",
+          "header": "Estimated read?"
+        },
+        {
+          "field": "net",
+          "header": "Net (£)"
+        },
+        {
+          "field": "vat",
+          "header": "VAT (£)"
+        },
+        {
+          "field": "related",
+          "header": "Related documents"
+        },
+        {
+          "field": "file",
+          "header": "File name"
+        },
+        {
+          "field": "supplier",
+          "header": "Supplier"
+        },
+        {
+          "field": "account",
+          "header": "Account number"
+        },
+        {
+          "field": "waterSpid",
+          "header": "Water SPID"
+        },
+        {
+          "field": "wastewaterSpid",
+          "header": "Wastewater SPID"
+        },
+        {
+          "field": "meter",
+          "header": "Meter serial"
+        },
+        {
+          "field": "water",
+          "header": "Water (£)"
+        },
+        {
+          "field": "wastewater",
+          "header": "Wastewater (£)"
+        },
+        {
+          "field": "sundry",
+          "header": "Sundry (£)"
+        },
+        {
+          "field": "previousBalance",
+          "header": "Previous balance (£)"
+        },
+        {
+          "field": "payments",
+          "header": "Payments received (£)"
+        },
+        {
+          "field": "credits",
+          "header": "Credits and rebills (£)"
+        },
+        {
+          "field": "broughtForward",
+          "header": "Balance brought forward (£)"
+        },
+        {
+          "field": "amountToPay",
+          "header": "Amount to pay (£)"
+        },
+        {
+          "field": "returnToSewer",
+          "header": "Return to sewer %"
+        },
+        {
+          "field": "readMethod",
+          "header": "Read method"
+        }
+      ],
+      "locked": [
+        "number",
+        "type",
+        "periodFrom",
+        "periodTo",
+        "reviewStatus",
+        "ledgerPosition",
+        "total"
+      ],
+      "defaultPreset": "Essentials",
+      "presets": {
+        "Essentials": [
+          "issueDate",
+          "dueDate",
+          "site",
+          "usage",
+          "estimated",
+          "net",
+          "vat",
+          "related"
+        ],
+        "Everything": [
+          "issueDate",
+          "dueDate",
+          "site",
+          "usage",
+          "estimated",
+          "net",
+          "vat",
+          "related",
+          "file",
+          "supplier",
+          "account",
+          "waterSpid",
+          "wastewaterSpid",
+          "meter",
+          "water",
+          "wastewater",
+          "sundry",
+          "previousBalance",
+          "payments",
+          "credits",
+          "broughtForward",
+          "amountToPay",
+          "returnToSewer",
+          "readMethod"
+        ]
+      }
+    },
+    {
+      "key": "charges",
+      "name": "Charges",
+      "columns": [
+        {
+          "field": "number",
+          "header": "Document number"
+        },
+        {
+          "field": "month",
+          "header": "Billing month"
+        },
+        {
+          "field": "service",
+          "header": "Service"
+        },
+        {
+          "field": "description",
+          "header": "Description"
+        },
+        {
+          "field": "quantity",
+          "header": "Quantity"
+        },
+        {
+          "field": "unit",
+          "header": "Unit"
+        },
+        {
+          "field": "rate",
+          "header": "Rate (£)"
+        },
+        {
+          "field": "net",
+          "header": "Net (£)"
+        },
+        {
+          "field": "vatCode",
+          "header": "VAT code"
+        },
+        {
+          "field": "vat",
+          "header": "VAT (£)"
+        },
+        {
+          "field": "total",
+          "header": "Total (£)"
+        },
+        {
+          "field": "ledgerPosition",
+          "header": "Ledger position"
+        },
+        {
+          "field": "page",
+          "header": "Page"
+        },
+        {
+          "field": "source",
+          "header": "Source text"
+        }
+      ]
+    },
+    {
+      "key": "reads",
+      "name": "Meter reads",
+      "columns": [
+        {
+          "field": "number",
+          "header": "Document number"
+        },
+        {
+          "field": "meter",
+          "header": "Meter"
+        },
+        {
+          "field": "from",
+          "header": "From"
+        },
+        {
+          "field": "openingRead",
+          "header": "Opening read"
+        },
+        {
+          "field": "openingType",
+          "header": "Opening type"
+        },
+        {
+          "field": "to",
+          "header": "To"
+        },
+        {
+          "field": "closingRead",
+          "header": "Closing read"
+        },
+        {
+          "field": "closingType",
+          "header": "Closing type"
+        },
+        {
+          "field": "usage",
+          "header": "Usage (m³)"
+        },
+        {
+          "field": "perDay",
+          "header": "m³ per day"
+        },
+        {
+          "field": "ledgerPosition",
+          "header": "Ledger position"
+        },
+        {
+          "field": "page",
+          "header": "Page"
+        },
+        {
+          "field": "source",
+          "header": "Source text"
+        }
+      ]
+    },
+    {
+      "key": "review",
+      "name": "Needs review",
+      "columns": [
+        {
+          "field": "number",
+          "header": "Document number"
+        },
+        {
+          "field": "file",
+          "header": "File"
+        },
+        {
+          "field": "wrong",
+          "header": "What's wrong"
+        },
+        {
+          "field": "onBill",
+          "header": "On the bill"
+        },
+        {
+          "field": "expected",
+          "header": "We expected"
+        },
+        {
+          "field": "todo",
+          "header": "What to do"
+        }
+      ]
+    },
+    {
+      "key": "sources",
+      "name": "Sources",
+      "columns": [
+        {
+          "field": "number",
+          "header": "Document number"
+        },
+        {
+          "field": "field",
+          "header": "Field"
+        },
+        {
+          "field": "value",
+          "header": "Value"
+        },
+        {
+          "field": "page",
+          "header": "Page"
+        },
+        {
+          "field": "source",
+          "header": "Source text"
+        }
+      ],
+      "fieldNames": {
+        "invoiceNumber": "Document number",
+        "supplierAccountNumber": "Account number",
+        "invoiceDate": "Issue date",
+        "dueDate": "Due date",
+        "chargePeriod": "Billing period",
+        "page4ChargePeriod": "Billing period (page 4)",
+        "previousBalance": "Previous balance",
+        "paymentsReceived": "Payments received",
+        "creditsAndRebills": "Credits and rebills",
+        "balanceBroughtForward": "Balance brought forward",
+        "waterAmount": "Water",
+        "wastewaterAmount": "Wastewater",
+        "sundryAmount": "Sundry",
+        "netAmount": "Net",
+        "vatAmount": "VAT",
+        "totalAmount": "Total",
+        "amountToPay": "Amount to pay",
+        "customerName": "Customer",
+        "siteAddress": "Site",
+        "waterSpid": "Water SPID",
+        "wastewaterSpid": "Wastewater SPID",
+        "consumption": "Usage (m³)",
+        "page4NetAmount": "Net (page 4)",
+        "page4VatAmount": "VAT (page 4)",
+        "page4TotalAmount": "Total (page 4)",
+        "footer": "Footer",
+        "pageMarker": "Page number"
+      }
+    }
+  ]
+}

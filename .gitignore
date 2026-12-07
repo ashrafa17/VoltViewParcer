@@ -49,3 +49,6 @@ node_modules/
 Thumbs.db
 .vscode/
 .idea/
+
+# Excel output holds customer bill data: never commit
+results/*.xlsx

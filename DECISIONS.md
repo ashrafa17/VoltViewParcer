@@ -6,8 +6,9 @@
 - Done: Phase 2 (read the bills). `app/parser.py` reads all 10 design bills; all 10 match the expected-values table. 23 tests pass.
 - Done: Phase 3 (check each bill). `app/checks.py` runs every check in the brief. All 10 design bills pass except 003 and its credit note, which go to review for the odd estimate. Every broken copy is flagged or rejected. 47 tests pass.
 - Done: Phase 4a (linking). `app/linker.py` links documents and makes monthly totals. All 10 together come to £9,212.63 and 2,105 m³, and February is one row of £899.92. All nine uploads in the brief behave as described. 64 tests pass.
-- Next: Phase 4b (Excel export).
-- Not started: Phases 4b to 8.
+- Done: Phase 4b (Excel). `app/export.py` and `mappings/cloudberry.json` write the six tabs. Reopened in code, the Monthly summary adds up to £9,212.63, February is one row of £899.92, and All documents shows the three February rows together. 78 tests pass.
+- Next: Phase 5 (blind run).
+- Not started: Phases 5 to 8.
 
 ## Output
 
@@ -25,6 +26,11 @@
 - Phase 4a: `link(records)` returns `documents` (the records, with `ledgerPosition` and `relatedDocuments[].inBatch` filled in), `months`, `totals` (`total`, `usage`), `missingDocuments` (number, which documents name it, and its month if known) and `messages` (for things that make the totals possibly incomplete).
 - Phase 4a: each month row has `month` (e.g. "February 2025"), `periodStart`, `usage`, `water`, `wastewater`, `sundry`, `net`, `vat`, `total`, `documents`, `state` (Final or Provisional) and `note`. `documents` lists every document in that period, including cancelled ones, so Hannah sees why February has three.
 - Phase 4a: `relatedDocuments` entries now also carry `page` and `text` (the source wording). The parser writes them, with `inBatch: null`; the linker fills `inBatch`. Relations: `cancels` and `replaced_by` (credit note), `replaces` and `related_credit_note` (replacement, matching the example), and `on_statement` (a document named on a page 3 statement line).
+- Phase 4b: `to_excel(result, columns=None)` takes what `link` returns and gives back the .xlsx file as bytes, ready for the endpoint in Phase 6. `columns` is a list of field keys for All documents. Leaving it out gives Essentials (15 columns); Everything is all 31.
+- Phase 4b: Needs review lists every `review` or `reject` issue, plus one row for each document that is named but not uploaded, saying its month or that the totals may be incomplete. Notes, such as estimated reads, are not listed there.
+- Phase 4b: Sources lists every evidence entry: labelled values, page 4 totals, the page 4 period, and each page's footer and page number. Charge and read lines have their source text in their own tabs.
+- Phase 4b: the Monthly summary's Documents column lists every document in that billing period, including cancelled ones. February shows "20010472003, 20010472004, 30000158001" with the note "20010472003 cancelled out; 30000158001 cancelled out".
+- Phase 4b: the file for the 10 design bills is saved at `results/design_10_bills.xlsx`.
 
 ## Approach
 
@@ -52,6 +58,12 @@
 - Phase 4a: gaps, overlaps and reads that don't carry over are checked between `current` bills only, grouped by account and meter and sorted by period start. The issue goes on the later bill.
 - Phase 4a: `link` is safe to run again on its own output. It first removes the issues it added and resets the odd-estimate severity. Phase 6 needs this to recalculate on the server; a test checks it.
 - Phase 4a: a missing document gets a month when the relationship tells us: a credit note's original or replacement, and a replacement's original or credit note, share its billing period. A document named only on a statement line has no known month, so the "totals may be incomplete" message is shown.
+- Phase 4b: the mapping file holds each tab's key, name and columns (field key and header, in order), the locked columns, the presets and the Sources field names. The code knows columns only by field key. A test checks that no tab name or multi-word header from the mapping appears in quotes in the app code.
+- Phase 4b: friendly words for types, statuses, positions, read types and services (for example `cancelled_out` → "Cancelled out") are in `export.py`. They describe values, not Excel layout, so they are the same for any customer.
+- Phase 4b: every text cell is forced to text type, so PDF text starting with `=` or `+` stays text and never becomes a formula. Characters Excel can't store are removed instead of crashing the export. Tested by putting `=HYPERLINK(...)` in a charge description and reopening the file.
+- Phase 4b: document, account, meter and SPID numbers are text (format `@`). Dates are real dates (dd/mm/yyyy). Money is a number (`#,##0.00`), and rates keep 6 decimals. Every tab has its header row frozen and filters on, and column widths fit the longest value (10 to 60 characters).
+- Phase 4b: All documents is sorted by period start, then issue date, then type (invoice, credit note, replacement), so 003, its credit note and 004 sit together.
+- Phase 4b: an unknown column key is refused with an error, and locked columns are always added back. This is ready for the column picker in Phase 7b.
 
 ## Edge cases
 
@@ -76,6 +88,9 @@
 - Phase 4a: only 003 is counted at £1,152.89, Final, even though it needs review for the odd estimate. Without the credit note there is nothing to show it was replaced. Its review flag stays.
 - Phase 4a: a file with no billing period (rejected or unknown layout) can't go in a month, so it adds a "totals may be incomplete" message.
 - Phase 4a: 001 + 002 + 006 flags a gap (31/01/2025 to 01/04/2025) and reads that don't carry over (14857 against 15332) on 006. February and March get no rows, because no document covers them.
+- Phase 4b: "Needs review" is both a tab name (from the mapping) and the friendly word for the `needs_review` status (in the code). The names test allows status words.
+- Phase 4b: m³ per day uses the days between the two read dates, so it is blank if they are the same day or reversed. For a credit note it is negative, like its usage.
+- Phase 4b: a rejected file has no document number or period, so it sorts to the end of All documents with blank locked columns. Its file name is shown in Needs review (and in the File name column under Everything).
 
 ## Trade-offs
 
@@ -91,3 +106,5 @@
 - Phase 4a: a month with nothing counted still gets a row (£0.00, Provisional) if any document covers it, so a cancelled-out February doesn't just disappear.
 - Phase 4a: a credit note that names an invoice already cancelled by another credit note isn't handled specially. It is matched like the first one. The brief doesn't cover it, and none of the 10 bills do it.
 - Phase 4a: gap and read-carry-over issues are `review`, but they don't leave the bill out of the totals. That keeps to the brief's list of checks that do.
+- Phase 4b: no total row on the Monthly summary. It would be counted twice by anyone who adds up the column, and it would be sorted in with the months by the filters. The totals are in `link`'s `totals` for the page in Phase 6.
+- Phase 4b: `results/*.xlsx` is added to `.gitignore`, because the Excel files hold customer bill data, the same as `bills/`.
