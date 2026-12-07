@@ -5,8 +5,9 @@
 - Done: Phase 1 (setup). The libraries are installed, the expected-values table is turned into tests, and the 10 bill tests fail as planned because the parser is a stub.
 - Done: Phase 2 (read the bills). `app/parser.py` reads all 10 design bills; all 10 match the expected-values table. 23 tests pass.
 - Done: Phase 3 (check each bill). `app/checks.py` runs every check in the brief. All 10 design bills pass except 003 and its credit note, which go to review for the odd estimate. Every broken copy is flagged or rejected. 47 tests pass.
-- Next: Phase 4 (link documents, then export).
-- Not started: Phases 4 to 8.
+- Done: Phase 4a (linking). `app/linker.py` links documents and makes monthly totals. All 10 together come to £9,212.63 and 2,105 m³, and February is one row of £899.92. All nine uploads in the brief behave as described. 64 tests pass.
+- Next: Phase 4b (Excel export).
+- Not started: Phases 4b to 8.
 
 ## Output
 
@@ -21,6 +22,9 @@
 - Phase 3: each failed sum says what we expected and what the bill shows, in pounds (for example "We expected £953.65, but the bill shows £963.65."). `expected` and `actual` are stored as text.
 - Phase 3: the parser now also keeps each page's footer and "Page N of M" marker, and the page 4 billing period, in `evidence` (`footerPageN`, `pageMarkerPageN`, `page4ChargePeriod`), because the page checks need them.
 - Phase 3: with the checks, 004 now matches `example_record.json` on `reviewStatus` (`ok_with_notes`) and has the estimated-read note.
+- Phase 4a: `link(records)` returns `documents` (the records, with `ledgerPosition` and `relatedDocuments[].inBatch` filled in), `months`, `totals` (`total`, `usage`), `missingDocuments` (number, which documents name it, and its month if known) and `messages` (for things that make the totals possibly incomplete).
+- Phase 4a: each month row has `month` (e.g. "February 2025"), `periodStart`, `usage`, `water`, `wastewater`, `sundry`, `net`, `vat`, `total`, `documents`, `state` (Final or Provisional) and `note`. `documents` lists every document in that period, including cancelled ones, so Hannah sees why February has three.
+- Phase 4a: `relatedDocuments` entries now also carry `page` and `text` (the source wording). The parser writes them, with `inBatch: null`; the linker fills `inBatch`. Relations: `cancels` and `replaced_by` (credit note), `replaces` and `related_credit_note` (replacement, matching the example), and `on_statement` (a document named on a page 3 statement line).
 
 ## Approach
 
@@ -41,6 +45,13 @@
 - Phase 3: the supplier header is now looked for on every page, not only the first, so a shuffled bill is recognised as Unicorn Water and reported as out of order. This means every page is cropped.
 - Phase 3: the odd-estimate limit is `ODD_USE_LIMIT = 0.5` in `checks.py`. Daily use = usage ÷ days between the read dates.
 - Phase 3: broken copies are made two ways. Text changes (total, charge, reading, VAT code, label, date, CR) replace text in what pdfplumber reads from a real bill, as if the PDF said it. Page changes (remove page 4, shuffle, page from another bill) build real PDF files with pypdfium2, which pdfplumber already installs. Each text edit must find its text, or the test fails.
+- Phase 4a: the parser reads document references from page 3 only. It joins the non-statement lines with spaces first, because the wording wraps. Patterns: `cancels invoice N in full`, `Replacement invoice N`, `Invoice N was cancelled by credit note N`. Statement lines with type "Credit note" or "Replacement invoice" give `on_statement`; a Payment's reference is a date, so it is skipped.
+- Phase 4a: duplicates are found first. Two files are the same document if their number and these figures match: type, account, issue date, period, water, wastewater, sundry, net, VAT, total and usage.
+- Phase 4a: a credit note cancels its invoice (both `cancelled_out`) when account, period and amount all match exactly. If it is smaller (same account and period), it is an `adjustment`: counted, and flagged. Anything else is `unresolved` and flagged.
+- Phase 4a: totals count `current` and `adjustment` only, and leave out any document with a `pages`, `missingValue`, `money`, `vat`, `sign`, `balance`, `unknownLayout`, `unreadableFile` or `scan` issue. A month with a left-out, unresolved or missing document is Provisional, and its note says why.
+- Phase 4a: gaps, overlaps and reads that don't carry over are checked between `current` bills only, grouped by account and meter and sorted by period start. The issue goes on the later bill.
+- Phase 4a: `link` is safe to run again on its own output. It first removes the issues it added and resets the odd-estimate severity. Phase 6 needs this to recalculate on the server; a test checks it.
+- Phase 4a: a missing document gets a month when the relationship tells us: a credit note's original or replacement, and a replacement's original or credit note, share its billing period. A document named only on a statement line has no known month, so the "totals may be incomplete" message is shown.
 
 ## Edge cases
 
@@ -59,6 +70,12 @@
 - Phase 3: days charged is compared with the days in the period, counting both ends (1 to 28 February = 28 days).
 - Phase 3: a valid bill with an unpaid balance (002 with £953.65 carried forward and "Please pay" £1,960.34) passes. The same bill with the balance not carried forward fails the balance check.
 - Phase 3: a real bug fixed. Clearing the fields of an unknown layout had set `layout` back to `unicorn_water_v1`. A test now checks it stays `null`.
+- Phase 4a: 003 + 005. 005's statement names the credit note and 004, which are listed as missing with month unknown. The reads don't carry over: 003 ended at its estimate 15138, and 005 starts at 15076. Both bills are still counted, because the brief only leaves out documents that failed a money, sign, page, layout or missing-value check.
+- Phase 4a: credit note + 004. The credit note is `unresolved` because 003 isn't uploaded, even though 004 is, as the brief says. February is £899.92 and Provisional, with 003 missing.
+- Phase 4a: 003 + credit note. Both cancel out, so February is £0.00 and Provisional, with 004 missing (its month comes from the credit note).
+- Phase 4a: only 003 is counted at £1,152.89, Final, even though it needs review for the odd estimate. Without the credit note there is nothing to show it was replaced. Its review flag stays.
+- Phase 4a: a file with no billing period (rejected or unknown layout) can't go in a month, so it adds a "totals may be incomplete" message.
+- Phase 4a: 001 + 002 + 006 flags a gap (31/01/2025 to 01/04/2025) and reads that don't carry over (14857 against 15332) on 006. February and March get no rows, because no document covers them.
 
 ## Trade-offs
 
@@ -71,3 +88,6 @@
 - Phase 3: text changes are made to the extracted text, not by editing the PDF bytes. Editing text inside a PDF needs a PDF-writing library the project doesn't have. The checks see exactly what they would see from such a PDF.
 - Phase 3: when the pages are wrong, Hannah sees only the page problem. Once she uploads a corrected file, she'll see any other problems.
 - Phase 3: the page count comes from "Page N of M" on the bill, not a fixed 4, so a longer bill from this supplier is not wrongly flagged.
+- Phase 4a: a month with nothing counted still gets a row (£0.00, Provisional) if any document covers it, so a cancelled-out February doesn't just disappear.
+- Phase 4a: a credit note that names an invoice already cancelled by another credit note isn't handled specially. It is matched like the first one. The brief doesn't cover it, and none of the 10 bills do it.
+- Phase 4a: gap and read-carry-over issues are `review`, but they don't leave the bill out of the totals. That keeps to the brief's list of checks that do.

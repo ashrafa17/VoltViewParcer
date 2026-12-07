@@ -1,0 +1,168 @@
+"""Phase 4a: linking documents and monthly totals, for the uploads listed in the brief."""
+import copy
+from decimal import Decimal
+from functools import cache
+from pathlib import Path
+
+import pytest
+
+from app.checks import check_record
+from app.linker import link
+from app.parser import add_issue, parse_file
+
+DESIGN = Path(__file__).resolve().parent.parent / "bills" / "design"
+ALL = ["20010472001", "20010472002", "20010472003", "30000158001", "20010472004",
+       "20010472005", "20010472006", "20010472007", "20010472008", "20010472009"]
+
+
+@cache
+def _parsed(number):
+    return check_record(parse_file(next(DESIGN.glob(f"*_{number}.pdf"))))
+
+
+def upload(*numbers):
+    """Fresh copies, so one test's linking can't leak into another."""
+    return [copy.deepcopy(_parsed(n)) for n in numbers]
+
+
+def positions(result):
+    return {r["invoiceNumber"]: r["ledgerPosition"] for r in result["documents"]}
+
+
+def missing(result):
+    return {m["number"]: m["month"] for m in result["missingDocuments"]}
+
+
+def issue_types(result, number):
+    return {i["type"] for r in result["documents"] if r["invoiceNumber"] == number for i in r["issues"]}
+
+
+def month(result, label):
+    rows = [m for m in result["months"] if m["month"] == label]
+    assert len(rows) == 1
+    return rows[0]
+
+
+def test_all_ten():
+    result = link(upload(*ALL))
+    assert result["totals"] == {"total": Decimal("9212.63"), "usage": 2105}
+    feb = month(result, "February 2025")
+    assert (feb["total"], feb["usage"], feb["state"]) == (Decimal("899.92"), 219, "Final")
+    assert sum(m["total"] for m in result["months"]) == Decimal("9212.63")
+    assert positions(result)["20010472003"] == positions(result)["30000158001"] == "cancelled_out"
+    assert positions(result)["20010472004"] == "current"
+    assert missing(result) == {} and result["messages"] == []
+    # The odd estimate on 003 and its credit note becomes a note once they cancel out.
+    assert all(r["reviewStatus"] == "ok_with_notes" for r in result["documents"])
+
+
+def test_only_003():
+    result = link(upload("20010472003"))
+    assert positions(result) == {"20010472003": "current"}
+    assert "notCheckedAlone" in issue_types(result, "20010472003")
+    assert result["totals"]["total"] == Decimal("1152.89")
+
+
+def test_003_and_005():
+    result = link(upload("20010472003", "20010472005"))
+    # 005's statement names the credit note and replacement; we can't tell their month from that alone.
+    assert missing(result) == {"30000158001": None, "20010472004": None}
+    assert len(result["messages"]) == 2 and "may be incomplete" in result["messages"][0]
+    # 005 starts from 15076, but 003 ended at its estimate 15138.
+    assert "readsDontCarryOver" in issue_types(result, "20010472005")
+    assert result["totals"]["total"] == Decimal("2204.47")
+
+
+def test_only_the_credit_note():
+    result = link(upload("30000158001"))
+    assert positions(result) == {"30000158001": "unresolved"}
+    assert missing(result) == {"20010472003": "February 2025", "20010472004": "February 2025"}
+    assert result["totals"]["total"] == Decimal("0")
+    assert month(result, "February 2025")["state"] == "Provisional"
+
+
+def test_credit_note_and_004():
+    result = link(upload("30000158001", "20010472004"))
+    assert positions(result) == {"30000158001": "unresolved", "20010472004": "current"}
+    assert missing(result) == {"20010472003": "February 2025"}
+    assert result["totals"]["total"] == Decimal("899.92")
+    assert month(result, "February 2025")["state"] == "Provisional"
+
+
+def test_003_and_004():
+    result = link(upload("20010472003", "20010472004"))
+    assert positions(result) == {"20010472003": "cancelled_out", "20010472004": "current"}
+    assert missing(result) == {"30000158001": "February 2025"}
+    assert "cancelledByMissingCredit" in issue_types(result, "20010472003")
+    assert result["totals"]["total"] == Decimal("899.92")
+
+
+def test_003_and_credit_note():
+    result = link(upload("20010472003", "30000158001"))
+    assert positions(result) == {"20010472003": "cancelled_out", "30000158001": "cancelled_out"}
+    assert missing(result) == {"20010472004": "February 2025"}
+    assert result["totals"]["total"] == Decimal("0")
+    assert month(result, "February 2025")["state"] == "Provisional"
+
+
+def test_001_twice():
+    result = link(upload("20010472001", "20010472001"))
+    assert [r["ledgerPosition"] for r in result["documents"]] == ["current", "duplicate"]
+    assert result["totals"]["total"] == Decimal("953.65")
+
+
+def test_001_002_006():
+    result = link(upload("20010472001", "20010472002", "20010472006"))
+    assert issue_types(result, "20010472006") >= {"gap", "readsDontCarryOver"}
+    assert issue_types(result, "20010472002") & {"gap", "readsDontCarryOver"} == set()
+    assert result["totals"]["total"] == Decimal("3170.02")
+
+
+def test_same_number_different_figures():
+    a, b = upload("20010472001", "20010472001")
+    b["totalAmount"] = Decimal("999.99")
+    result = link([a, b])
+    assert [r["ledgerPosition"] for r in result["documents"]] == ["unresolved", "unresolved"]
+    assert all(r["reviewStatus"] == "needs_review" for r in result["documents"])
+    assert result["totals"]["total"] == Decimal("0")
+
+
+def test_credit_smaller_than_invoice_is_an_adjustment():
+    invoice, credit = upload("20010472003", "30000158001")
+    credit["totalAmount"] = Decimal("-500.00")
+    result = link([invoice, credit])
+    assert positions(result) == {"20010472003": "current", "30000158001": "adjustment"}
+    assert "partialCredit" in issue_types(result, "30000158001")
+    assert result["totals"]["total"] == Decimal("652.89")
+
+
+def test_credit_bigger_than_invoice_is_unresolved():
+    invoice, credit = upload("20010472003", "30000158001")
+    credit["totalAmount"] = Decimal("-2000.00")
+    result = link([invoice, credit])
+    assert positions(result) == {"20010472003": "current", "30000158001": "unresolved"}
+
+
+def test_document_that_failed_a_money_check_is_left_out_and_month_is_provisional():
+    good, bad = upload("20010472001", "20010472002")
+    add_issue(bad, "money", "review", "made-up failure")
+    result = link([good, bad])
+    assert result["totals"]["total"] == Decimal("953.65")
+    assert month(result, "January 2025")["state"] == "Provisional"
+    assert month(result, "December 2024")["state"] == "Final"
+
+
+def test_linking_twice_gives_the_same_answer():
+    records = upload(*ALL)
+    first = copy.deepcopy(link(records))
+    assert link(first["documents"]) == first
+
+
+@pytest.mark.parametrize("start,end,label", [
+    ("2025-02-01", "2025-02-28", "February 2025"),
+    ("2025-02-15", "2025-03-14", "February – March 2025"),
+    ("2024-12-15", "2025-01-14", "December 2024 – January 2025"),
+])
+def test_period_across_months_keeps_both_months(start, end, label):
+    from app.linker import month_label
+    assert month_label({"chargeStartDate": start, "chargeEndDate": end}) == label

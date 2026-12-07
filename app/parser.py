@@ -45,6 +45,10 @@ READ_LINE = re.compile(
 CHARGE_LINE = re.compile(
     rf"^(.+?)\s*\(([A-Z])\)\s*([\d.]+)\s+([\d.]+) (M3|DAYS)\s+({MONEY})\s+([A-Z])\s+({MONEY})\s+({MONEY})$")
 TOTALS_LINE = re.compile(rf"^({MONEY})( CR)? ({MONEY})( CR)? ({MONEY})( CR)?$")
+# Other documents named on page 3, read after joining the lines (the wording wraps).
+CANCELS = re.compile(r"cancels invoice (\d+) in full")
+REPLACED_BY = re.compile(r"Replacement invoice (\d+)")
+CANCELLED_BY = re.compile(r"Invoice (\d+) was cancelled by credit note (\d+)")
 STATEMENT_LINE = re.compile(
     rf"^(Payment|Credit note|Replacement invoice) (\S+) ({MONEY})( CR)? ({SLASH_DATE})$")
 
@@ -273,6 +277,8 @@ def charge(rec, m, line, page, sign):
 
 
 def read_statement(rec, text, page):
+    """Statement lines, and the other documents page 3 names. The linker decides what they mean."""
+    prose = []
     for line in lines(text):
         if m := STATEMENT_LINE.match(line):
             rec["statementLines"].append({
@@ -280,6 +286,26 @@ def read_statement(rec, text, page):
                 "amount": to_money(m.group(3), m.group(4)), "date": slash_date(m.group(5)),
                 "page": page, "text": line,
             })
+            if m.group(1) != "Payment":   # a payment's reference is a date, not a document
+                relate(rec, "on_statement", m.group(2), page, line)
+        else:
+            prose.append(line)
+    joined = " ".join(filter(None, prose))
+    for m in CANCELS.finditer(joined):
+        relate(rec, "cancels", m.group(1), page, m.group(0))
+    for m in REPLACED_BY.finditer(joined):
+        relate(rec, "replaced_by", m.group(1), page, m.group(0))
+    for m in CANCELLED_BY.finditer(joined):
+        relate(rec, "replaces", m.group(1), page, m.group(0))
+        relate(rec, "related_credit_note", m.group(2), page, m.group(0), note=f"cancels {m.group(1)}")
+
+
+def relate(rec, relation, number, page, text, note=None):
+    link = {"relation": relation, "number": number, "inBatch": None, "page": page, "text": text}
+    if note:
+        link["note"] = note
+    if not any(r["relation"] == relation and r["number"] == number for r in rec["relatedDocuments"]):
+        rec["relatedDocuments"].append(link)
 
 
 # ---------- small helpers ----------
