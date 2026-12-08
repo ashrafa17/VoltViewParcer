@@ -6,6 +6,7 @@ Every value read from a label keeps its page and exact source text in record["ev
 import re
 from datetime import datetime
 from decimal import Decimal
+from io import BytesIO
 from pathlib import Path
 
 import pdfplumber
@@ -54,12 +55,15 @@ STATEMENT_LINE = re.compile(
     rf"^(Payment|Credit note|Replacement invoice) (\S+) ({MONEY})( CR)? ({SLASH_DATE})$")
 
 
-def parse_file(path):
-    """Read one PDF. Never raises for a bad file: it returns a rejected record instead."""
+def parse_file(path, data=None):
+    """Read one PDF. Never raises for a bad file: it returns a rejected record instead.
+
+    With data (an upload's bytes), the file is read from memory and path is only its name.
+    """
     path = Path(path)
     rec = empty_record(path.name)
     try:
-        with pdfplumber.open(path) as pdf:
+        with pdfplumber.open(BytesIO(data) if data is not None else path) as pdf:
             pages = [read_page(p, n) for n, p in enumerate(pdf.pages, 1)]
     except Exception as e:
         if is_password_error(e):
@@ -83,8 +87,8 @@ def parse_file(path):
             rec["documentType"] = "unknown"
             keep_as_suggestions(rec)
             add_issue(rec, "unknownLayout", "review",
-                      "This doesn't look like a Unicorn Water bill we know. Any values found are kept as "
-                      "suggestions only. Please check it by hand.")
+                      "We don't recognise this bill's layout. Any values found are kept as suggestions only. "
+                      "Please check it by hand.")
     except Exception:
         # One file must never stop the batch: anything unexpected rejects this file only, with no values.
         return reject(empty_record(path.name), "Something went wrong while reading this file, so none of "

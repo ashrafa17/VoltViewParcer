@@ -10,8 +10,10 @@
 - Done: review fixes after Phase 4b. A code review found 7 problems. Each one got a test that failed first, then a fix. 99 tests pass, and the 10 bills still give £9,212.63 and 2,105 m³, with February at £899.92 and 219 m³.
 - Done: Amendments added to `claude_code_prompt.md`. Section B is fully tested now, with two more tests (a missing amount is never a match; a partial credit plus a replacement counts only the replacement), and the linker has a guard for missing values. 106 tests pass.
 - Done: Phase 5 (blind run). The first run on the 18 unseen bills is saved in `results/blind_first_run.json` (committed before any PDF was opened or code changed). Score: 177 of 179 fields correct, 0 silent errors. After five fixes, all 179 are correct and only the two bills with genuine supplier errors need review. 124 tests pass.
-- Next: Phase 6 (endpoint and page).
-- Not started: Phases 6 to 8.
+- Done before Phase 6: a month is Provisional if a counted bill needs review, or if only one document is uploaded. Money is written to JSON as exact numbers, and `results/cloudberry_all_bills.json` holds all 28 records. Phase 9 (scans) is future work. 129 tests pass.
+- Done: Phase 6 (endpoint and page). `app/main.py` has `POST /api/parse`, `POST /api/export` and the page at `GET /`. 139 tests pass.
+- Next: Phase 7 (deploy, then column picker).
+- Not started: Phases 7 and 8.
 
 ## Output
 
@@ -43,6 +45,9 @@
 - Phase 5: results for the second run. 10 design bills: £9,212.63 confirmed and 2,105 m³. 18 blind bills: £18,195.61 confirmed, £2,843.86 awaiting review and 4,329 m³. All 28: £27,408.24 confirmed, £2,843.86 awaiting review and 6,434 m³. Saved as `results/cloudberry_all_bills.xlsx`.
 - Before Phase 6: `to_json` in `export.py` writes the result as JSON with money as plain numbers (for example 1152.89). Each amount is checked to read back as exactly the same Decimal, or it is refused with an error. Read it back with `json.loads(text, parse_float=Decimal)`.
 - Before Phase 6: `results/cloudberry_all_bills.json` holds the full record for all 28 documents, with links, monthly totals and missing documents. It is an example output for each one.
+- Phase 6: `POST /api/parse` takes one or more files in the form field `files` and returns JSON: `documents` (the linked records), `months`, `totals` (`total`, `awaitingReview`, `usage`), `missingDocuments` and `messages`. Money is a JSON number.
+- Phase 6: `POST /api/export` takes JSON `{"records": [...], "columns": [...] or null}` and returns `water-bills.xlsx`. `null` columns gives Essentials.
+- Phase 6: errors come back as `{"detail": "..."}` in plain words: 400 for no files or unreadable records, 413 for an upload over the limit.
 
 ## Approach
 
@@ -91,6 +96,15 @@
 - Phase 5: usage is counted on its own rule. It is left out only for `pages`, `missingValue`, `reads`, `period`, `unknownLayout`, `unreadableFile`, `scan` or `checkFailed`. So a bill whose money is awaiting review still adds its usage when the meter reading checks pass.
 - Before Phase 6: a month is Provisional if any bill counted in it needs review, for any reason, for example an odd estimate on a bill that wasn't cancelled. The bill is still counted. The note gives the first problem, for example "20010472002 needs review: The estimate may be wrong.". This replaces the Phase 5 rule that only a missing date did this.
 - Before Phase 6: when only one document is uploaded, its month is Provisional with the note "Not checked against other documents."
+- Phase 6: `parse_file(name, data)` now reads an upload from memory. With no `data` it reads from disk as before. A test checks that both give the same record.
+- Phase 6: nothing is saved to disk. The request is read into memory, up to the limit, then parsed with Starlette's in-memory limit raised to the same size. Starlette normally writes any upload part over 1 MB to a temporary file. A test blocks temporary files and uploads a 2 MB file.
+- Phase 6: the app writes nothing to logs. The run command turns off uvicorn's access log, which would otherwise list each request's path (never its files).
+- Phase 6: limits. The browser refuses files over 4,000,000 bytes in total and says how big they are. The server refuses a request over 4 MiB (4,194,304 bytes), which leaves room for the form's own wrapping and is still under Vercel's 4.5 MB. The server counts the bytes as they arrive, so a missing or false length header can't get round it.
+- Phase 6: `/api/export` reads money with `parse_float=Decimal`, so amounts come back exactly as sent. It checks that every record has every field of a record, then runs `link` again, so ledger positions and totals are always worked out on the server, whatever the browser sends.
+- Phase 6: the page builds everything with `textContent`, never HTML, so text from a PDF can't run as code. Tested by showing `<img src=x onerror=alert(1)>` as a message: it appears as text and no image is created. A test checks the page has no `innerHTML`.
+- Phase 6: the page uses the Schibsted Grotesk font, built into the HTML file under the SIL Open Font Licence, so nothing loads from other sites.
+- Phase 6: problems are shown in words ("2 need review", "Provisional", each reason), not only by colour. Buttons have visible focus outlines, and the table has row and column headers.
+- Phase 6: "Choose a folder" sends only the files ending in .pdf. A folder upload's file names include their folder, which is removed so only the file name is shown.
 
 ## Edge cases
 
@@ -124,6 +138,9 @@
 - Phase 5: 20010472011 (page 1 net and total £1,200.53, page 4 £1,213.03) and 20010472022 (2.0925 × 228 = £477.09, but the bill shows £485.49) are genuine supplier errors. Their figures are kept as printed and both stay flagged.
 - Phase 5: a bill missing only its usage now still counts its money. One older test expected that bill's money to be left out; it now expects £1,960.34 and 232 m³, following the new rule.
 - Phase 5: "Awaiting review" uses the page 1 total of `current` and `adjustment` bills, the same ones that would be counted once reviewed.
+- Phase 6: the tests call the app directly with a small helper, not FastAPI's TestClient. TestClient needs the extra library `httpx`, which wasn't installed.
+- Phase 6: the checks are not run again on export, only the linking. Records sent back could be edited to hide a problem. They are Hannah's own records, and the brief asks only for links and totals to be recalculated.
+- Phase 6: the page shows a total for the whole upload, worked out by the server. It doesn't add anything up in the browser.
 
 ## Trade-offs
 

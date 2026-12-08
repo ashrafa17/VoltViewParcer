@@ -45,6 +45,7 @@ venv/
 node_modules/
 
 # OS / editor
+.claude/
 .DS_Store
 Thumbs.db
 .vscode/
