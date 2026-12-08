@@ -15,7 +15,8 @@
 - Done: Phase 6b (accept a flagged bill). Hannah can accept a bill whose only problems are with its sums, and undo it. Accepting 20010472011 and 20010472022 gives £30,252.10 confirmed and £0.00 awaiting review. 156 tests pass.
 - Done: Phase 7a (deploy). Live at https://voltview-parser.vercel.app, served from London (lhr1). The 10 design bills give £9,212.63 there.
 - Done: Phase 7b (column picker). Hannah picks Essentials, Everything or her own columns for the All documents tab. Locked columns are always included, even if a request leaves them out. The home page uses the new heading font and right-hand side. 160 tests pass, and all 28 bills still give £27,408.24 confirmed, £2,843.86 awaiting review and 6,434 m³.
-- Not started: Phase 8.
+- Approved: Phase 7b, and deployed by the push to `main`.
+- Next: Phase 8. Not started.
 
 ## Output
 
