@@ -357,6 +357,10 @@
             4
           ]
         }
+      },
+      "approval": {
+        "allowed": false,
+        "approved": false
       }
     },
     {
@@ -730,6 +734,10 @@
             4
           ]
         }
+      },
+      "approval": {
+        "allowed": true,
+        "approved": false
       }
     },
     {
@@ -1089,6 +1097,10 @@
             4
           ]
         }
+      },
+      "approval": {
+        "allowed": false,
+        "approved": false
       }
     },
     {
@@ -1448,6 +1460,10 @@
             4
           ]
         }
+      },
+      "approval": {
+        "allowed": false,
+        "approved": false
       }
     },
     {
@@ -1807,6 +1823,10 @@
             4
           ]
         }
+      },
+      "approval": {
+        "allowed": false,
+        "approved": false
       }
     },
     {
@@ -2166,6 +2186,10 @@
             4
           ]
         }
+      },
+      "approval": {
+        "allowed": false,
+        "approved": false
       }
     },
     {
@@ -2532,6 +2556,10 @@
             4
           ]
         }
+      },
+      "approval": {
+        "allowed": false,
+        "approved": false
       }
     },
     {
@@ -2898,6 +2926,10 @@
             4
           ]
         }
+      },
+      "approval": {
+        "allowed": false,
+        "approved": false
       }
     },
     {
@@ -3260,6 +3292,10 @@
             4
           ]
         }
+      },
+      "approval": {
+        "allowed": false,
+        "approved": false
       }
     },
     {
@@ -3655,6 +3691,10 @@
             4
           ]
         }
+      },
+      "approval": {
+        "allowed": false,
+        "approved": false
       }
     },
     {
@@ -4014,6 +4054,10 @@
             4
           ]
         }
+      },
+      "approval": {
+        "allowed": false,
+        "approved": false
       }
     },
     {
@@ -4373,6 +4417,10 @@
             4
           ]
         }
+      },
+      "approval": {
+        "allowed": false,
+        "approved": false
       }
     },
     {
@@ -4732,6 +4780,10 @@
             4
           ]
         }
+      },
+      "approval": {
+        "allowed": false,
+        "approved": false
       }
     },
     {
@@ -5112,6 +5164,10 @@
             4
           ]
         }
+      },
+      "approval": {
+        "allowed": true,
+        "approved": false
       }
     },
     {
@@ -5471,6 +5527,10 @@
             4
           ]
         }
+      },
+      "approval": {
+        "allowed": false,
+        "approved": false
       }
     },
     {
@@ -5830,6 +5890,10 @@
             4
           ]
         }
+      },
+      "approval": {
+        "allowed": false,
+        "approved": false
       }
     },
     {
@@ -6189,6 +6253,10 @@
             4
           ]
         }
+      },
+      "approval": {
+        "allowed": false,
+        "approved": false
       }
     },
     {
@@ -6548,6 +6616,10 @@
             4
           ]
         }
+      },
+      "approval": {
+        "allowed": false,
+        "approved": false
       }
     },
     {
@@ -6898,6 +6970,10 @@
             4
           ]
         }
+      },
+      "approval": {
+        "allowed": false,
+        "approved": false
       }
     },
     {
@@ -7257,6 +7333,10 @@
             4
           ]
         }
+      },
+      "approval": {
+        "allowed": false,
+        "approved": false
       }
     },
     {
@@ -7623,6 +7703,10 @@
             4
           ]
         }
+      },
+      "approval": {
+        "allowed": false,
+        "approved": false
       }
     },
     {
@@ -7989,6 +8073,10 @@
             4
           ]
         }
+      },
+      "approval": {
+        "allowed": false,
+        "approved": false
       }
     },
     {
@@ -8351,6 +8439,10 @@
             4
           ]
         }
+      },
+      "approval": {
+        "allowed": false,
+        "approved": false
       }
     },
     {
@@ -8746,6 +8838,10 @@
             4
           ]
         }
+      },
+      "approval": {
+        "allowed": false,
+        "approved": false
       }
     },
     {
@@ -9105,6 +9201,10 @@
             4
           ]
         }
+      },
+      "approval": {
+        "allowed": false,
+        "approved": false
       }
     },
     {
@@ -9464,6 +9564,10 @@
             4
           ]
         }
+      },
+      "approval": {
+        "allowed": false,
+        "approved": false
       }
     },
     {
@@ -9823,6 +9927,10 @@
             4
           ]
         }
+      },
+      "approval": {
+        "allowed": false,
+        "approved": false
       }
     },
     {
@@ -10182,6 +10290,10 @@
             4
           ]
         }
+      },
+      "approval": {
+        "allowed": false,
+        "approved": false
       }
     }
   ],

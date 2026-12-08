@@ -140,12 +140,17 @@ def test_export_refuses_unknown_columns_and_bad_records():
     assert export("not a list")[0] == 400
 
 
-def test_page_says_files_are_not_stored_and_inserts_text_safely():
+AI_SENTENCE = "They are only sent to an outside AI company if you choose to use AI on a bill."
+
+
+def test_page_says_files_are_not_stored_and_inserts_text_safely(monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.delenv("AI_ACCESS_CODE", raising=False)
     status, headers, body = call("GET", "/")
     page = body.decode()
     assert status == 200 and headers["content-type"].startswith("text/html")
-    for words in ("We don't store your files.", "They are only sent to an outside AI company if you choose to use AI on a bill."):
-        assert page.count(words) == 2   # the start screen and the results
+    assert page.count("We don't store your files.") == 2   # the start screen and the results
+    assert AI_SENTENCE not in page   # the AI is switched off, so nothing is sent anywhere
     assert "never stored" not in page and "Your files are not stored." not in page
     assert "This sends the bill's text to Anthropic, an outside AI company." in page   # beside the AI button
     assert "Try reading this with AI" in page
@@ -435,3 +440,8 @@ def test_an_ai_bill_that_fails_a_rule_is_refused_with_a_plain_reason(tmp_path, a
     _, rec = ai_read(bill_pdf(tmp_path))
     status, body = review([json.loads(to_json(rec))], ["INV-1001"])
     assert status == 400 and "INV-1001" in body["detail"] and "supplier" in body["detail"]
+
+
+def test_page_mentions_the_outside_ai_company_only_when_the_ai_is_on(ai_on):
+    page = call("GET", "/")[2].decode()
+    assert page.count("We don't store your files.") == 2 and page.count(AI_SENTENCE) == 2

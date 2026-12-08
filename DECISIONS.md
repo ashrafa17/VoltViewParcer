@@ -19,7 +19,8 @@
 - Done: review fixes after Phase 7b. A code review of `app/` found 6 problems. Each server fix got a test that failed first. 173 tests pass, and all 28 bills still give £27,408.24 confirmed, £2,843.86 awaiting review and 6,434 m³. Accepting both flagged bills gives £30,252.10 and £0.00 awaiting review.
 - Done: Phase 8 (optional AI fallback). A bill we don't recognise can be read by AI, only when Hannah clicks "Try reading this with AI" and types the access code. Every value is checked against an exact quote from the bill, and the bill counts in no total until she approves it. 197 tests pass with a fake AI; the real API is never called in tests. The 10 design bills still give £9,212.63 and 2,105 m³, and all 28 still give £27,408.24 confirmed, £2,843.86 awaiting review and 6,434 m³.
 - Approved: Phase 8, and deployed by the push to `main`.
-- Waiting: Hannah adds `ANTHROPIC_API_KEY` and `AI_ACCESS_CODE` to Vercel. Until both are set, the AI feature stays hidden and everything else works as before. `AI_ACCESS_CODE` must be at least 12 characters; a shorter one keeps the feature hidden.
+- Switched off for this submission: the AI fallback. `ANTHROPIC_API_KEY` and `AI_ACCESS_CODE` are not set on Vercel, so the feature is hidden and everything else works as before. To switch it on, set both; `AI_ACCESS_CODE` must be at least 12 characters, or the feature stays hidden.
+- Done: final tidy-up. Added `README.md`. Regenerated `results/cloudberry_all_bills.json` and `.xlsx` from all 28 bills with no bills accepted: £27,408.24 confirmed, £2,843.86 awaiting review and 6,434 m³. The page mentions the outside AI company only when the AI feature is switched on; otherwise it just says "We don't store your files."
 
 ## Output
 
@@ -195,6 +196,7 @@
 
 ## Trade-offs
 
+- The AI fallback (Phase 8) is built but switched off for this submission. It has been tested with simulated AI replies only, never with the real service, so how well the real model reads an unfamiliar bill is unknown. Every value it returns must still match an exact quote from the bill, and the bill counts in no total until a person approves it.
 - Phase 1: the totals line (£9,212.63 and 2,105 m³) is only checked against the table for now, as a check that the table is consistent. Testing totals that count only `current` documents needs the linker, so that test comes in Phase 4.
 - Phase 1: `bills/blind/` was not opened. Only its folder name was seen when `bills/` was listed.
 - Phase 2: `customerName` is the line under `UNICORN WATER` on page 1. It is read by position, not by a label, because the bill has no label for it.

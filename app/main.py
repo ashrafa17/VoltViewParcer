@@ -45,7 +45,8 @@ app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
 @app.get("/", response_class=HTMLResponse)
 def page():
-    return PAGE
+    # The keys are fixed per deployment, so the page only mentions the AI company when the AI can be used.
+    return PAGE if ai.enabled() else PAGE.replace(" They are only sent to an outside AI company if you choose to use AI on a bill.", "")
 
 
 @app.get("/api/columns")
