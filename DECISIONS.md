@@ -126,7 +126,7 @@
 - Phase 7a: tested on the live link. The 10 design bills give £9,212.63 and 2,105 m³, with February 2025 at £899.92 and 219 m³. The Excel download adds up to £9,212.63. A 5 MB request is refused by Vercel with 413 before it reaches the app.
 - Phase 7b: the picker follows the Lovable design. It is a native `<dialog>`, so the keyboard, Esc and focus work without extra code. Picking a column moves the choice to Custom; choosing exactly the Essentials columns again moves it back.
 - Phase 7b: the heading font is Newsreader 400 (SIL Open Font Licence), built into the page like Schibsted Grotesk: `newsreader-400-latin.woff2` from Google Fonts, 22,480 bytes. Nothing loads from other sites.
-- Phase 7b: the right-hand side of the home page follows the design: steps 01 to 03, the drop box, the 4 MB note and "Your files are never stored". The simple reading animation is kept. "Try with sample bills" is left out, because no sample bills can ship with the app.
+- Phase 7b: the right-hand side of the home page follows the design: steps 01 to 03, the drop box, the 4 MB note and "Your files are never stored". The reading screen follows the design too: a serif heading and a bar. The server answers only once, so the bar can't show real progress. It creeps towards 90% over 8 seconds and never looks finished early. "Try with sample bills" is left out, because no sample bills can ship with the app.
 - Phase 7b: tried on the page with all 28 bills, at desktop and phone width. Essentials shows 15 of 31 columns, Everything 31 of 31. A download with Essentials sent `null`, and a custom one sent 19 columns and returned the spreadsheet.
 
 ## Edge cases
