@@ -17,7 +17,9 @@
 - Done: Phase 7b (column picker). Hannah picks Essentials, Everything or her own columns for the All documents tab. Locked columns are always included, even if a request leaves them out. The home page uses the new heading font and right-hand side. 160 tests pass, and all 28 bills still give £27,408.24 confirmed, £2,843.86 awaiting review and 6,434 m³.
 - Approved: Phase 7b, and deployed by the push to `main`.
 - Done: review fixes after Phase 7b. A code review of `app/` found 6 problems. Each server fix got a test that failed first. 173 tests pass, and all 28 bills still give £27,408.24 confirmed, £2,843.86 awaiting review and 6,434 m³. Accepting both flagged bills gives £30,252.10 and £0.00 awaiting review.
-- Next: Phase 8. Not started.
+- Done: Phase 8 (optional AI fallback). A bill we don't recognise can be read by AI, only when Hannah clicks "Try reading this with AI" and types the access code. Every value is checked against an exact quote from the bill, and the bill counts in no total until she approves it. 197 tests pass with a fake AI; the real API is never called in tests. The 10 design bills still give £9,212.63 and 2,105 m³, and all 28 still give £27,408.24 confirmed, £2,843.86 awaiting review and 6,434 m³.
+- Approved: Phase 8, and deployed by the push to `main`.
+- Waiting: Hannah adds `ANTHROPIC_API_KEY` and `AI_ACCESS_CODE` to Vercel. Until both are set, the AI feature stays hidden and everything else works as before.
 
 ## Output
 
@@ -41,7 +43,7 @@
 - Phase 4b: the Monthly summary's Documents column lists every document in that billing period, including cancelled ones. February shows "20010472003, 20010472004, 30000158001" with the note "20010472003 cancelled out; 30000158001 cancelled out".
 - Phase 4b: the file for the 10 design bills is saved at `results/design_10_bills.xlsx`.
 - Review fixes: a rejected file has `layout: null`. Before, it still said `unicorn_water_v1`.
-- Review fixes: a document with a page that has no text has `readMethod: null`, because not all of it was read from the text layer. Phase 8 sets `ocr` when it reads the scan.
+- Review fixes: a document with a page that has no text has `readMethod: null`, because not all of it was read from the text layer. Phase 9 (future work) would set `ocr` when it reads the scan.
 - Phase 5: the totals now hold `awaitingReview` beside `total` and `usage`: the page 1 total of bills we'd count but whose money needs review first. Each month row has `awaitingReview` too.
 - Phase 5: a month's money is `null` (a blank cell in Excel), never 0, when no bill in it is confirmed. Usage is `null` the same way. A month with both shows the confirmed amounts and the awaiting amount separately.
 - Phase 5: the Monthly summary has a new column, "Awaiting review (£)", after Total (£).
@@ -62,6 +64,11 @@
 - After Phase 7b: an unknown column is checked before any work is done, and keeps its own message, "Unknown columns: …".
 - After Phase 7b: reading, checking and linking the PDFs, and making the spreadsheet, run in FastAPI's thread pool, so one upload doesn't hold up other requests. Each request works only on its own files, still in memory. A test sends two different sets of bills at once and checks each gets the same answer as when sent alone.
 - Phase 7b: the page sends `columns: null` when the choice is exactly Essentials, and the list of chosen columns otherwise. The spreadsheet keeps its own column order whatever order they were ticked in.
+
+- Phase 8: `POST /api/ai-read` takes one PDF (form field `file`) and the access code (form field `code`), and returns one record with `readMethod: "ai"` and `reviewStatus: "needs_review"`. `/api/parse` and `/api/review` also return `ai: true/false`, so the page knows whether to offer it.
+- Phase 8: each value read by AI is in `evidence` with its page and the exact quote, so Hannah sees it beside the words it came from. The Sources tab of the spreadsheet lists them too.
+- Phase 8: the All documents tab's Read method column says "Read by AI, approved by user" or "Read by AI, not approved". The month's Note says "read by AI, approved by user" or "read by AI, not approved: not counted".
+- Phase 8: the privacy wording on both screens is now "We don't store your files. They are only sent to an outside AI company if you choose to use AI on a bill." Beside the button: "This sends the bill's text to Anthropic, an outside AI company."
 
 ## Approach
 
@@ -135,6 +142,15 @@
 - After Phase 7b: the picker's preview shows whole numbers such as usage with a thousands separator (1,234), as the spreadsheet does. Both download buttons share one "downloading" state, so a second click does nothing until the first download finishes or fails. Tried on the page: three clicks during one download sent one request.
 - Phase 7b: tried on the page with all 28 bills, at desktop and phone width. Essentials shows 15 of 31 columns, Everything 31 of 31. A download with Essentials sent `null`, and a custom one sent 19 columns and returned the spreadsheet.
 
+- Phase 8: the AI runs only for a file the parser marks as an unknown layout with text in the PDF, and only when Hannah clicks the button. The server reads the file again itself, so a recognised Unicorn Water bill, a scan or a bad file is refused before anything is sent. A test checks the AI is never called for the 10 design bills.
+- Phase 8: uses Anthropic's official `anthropic` Python package (2.18.0) and the model `claude-haiku-5-5`, checked against Anthropic's current docs on 8 December 2026. It uses structured output (a fixed JSON schema) and no tools, with low effort, a 30-second timeout and no automatic retries. One document per request, up to 10 pages.
+- Phase 8: the bill's text is sent inside `<bill>` tags, and the instructions say it is data, never instructions. Whatever the AI answers, the code keeps a value only if its quote is on the page it names and contains the value exactly. Otherwise the value is left empty and the bill says which ones were dropped.
+- Phase 8: amounts must be correctly grouped (1,152.89 or 1152.89, with an optional £), and dates must be day-first (such as 05/04/2025 or 5 April 2025). Anything else is left empty, never guessed. Usage counts only in m³. Usage in another unit is left out, and the Note says why.
+- Phase 8: a bill read by AI can be approved only if it is a current invoice with supplier, document number, type, billing period, net, VAT and total, where net + VAT = total, the period runs forwards and is no longer than a year, and the issue date isn't before the period starts. A copy of another bill isn't current, so it can't be approved. Credit notes read by AI stay in review.
+- Phase 8: gaps, overlaps and meter reads are compared only between bills with the same supplier, account and meter. Bills read by AI have no meter readings, so they are never compared.
+- Phase 8: `ANTHROPIC_API_KEY` and `AI_ACCESS_CODE` are read from environment variables. If either is missing, `/api/ai-read` answers 404 and the page shows no AI button. The access code is compared in constant time before the file is read. The key is never logged, committed or sent to the browser.
+- Phase 8: errors are plain: a wrong code gives 403 "That access code isn't right.", a timeout gives 504, and any other AI failure (including a refusal or a cut-off answer) gives 502 "The AI couldn't read this bill. Please check it by hand." The API's own error text is never shown.
+
 ## Edge cases
 
 - Phase 1: the credit note's reads are expected as the same positive meter numbers as 003, while its usage (-281) and money are negative.
@@ -144,7 +160,7 @@
 - Phase 2: the column heading "Number Size (mm) (m3) (%)" contains a digit ("m3"). The known headings are listed by name so they are not flagged.
 - Phase 2: blank lines are skipped on page 4. One blank line after a wrapped charge name had added a trailing space to the description; a test caught it.
 - Phase 2: an unknown layout keeps each label match in `evidence` with `suggested: true`. All record fields are left empty, including reads and charges.
-- Phase 2: a page with no text raises a `scan` issue (review). The OCR itself is Phase 8.
+- Phase 2: a page with no text raises a `scan` issue (review). The OCR itself is Phase 9, future work.
 - Phase 3: 003 and the credit note go to review. Their estimated period gives 18.2 m³ a day against 7.8 m³ in the actual period (more than 50% above). The other eight bills are within 1% between periods. Phase 4 turns this into a note once both are `cancelled_out`.
 - Phase 3: "Credits and rebilled charges" only appears on 005. When it is absent it counts as £0.00 in the balance check; the record still holds `null`.
 - Phase 3: "Please pay" is checked only on invoices and replacement invoices. The credit note has no "Please pay".
@@ -197,3 +213,9 @@
 - Review fixes: the linker and the export are not protected the same way. They work on the whole upload, not one file, so an error there is a bug to fix, not a bad file.
 - Phase 5: the first score was checked by comparing the main fields with the PDFs using a separate PDF reader. The second score was not checked against the PDFs again. It comes from comparing the second run with the saved first run field by field. Only the two issue dates changed, and both match the dates in the file names.
 - Future work, not built: Phase 9 (scans). A page with no text is flagged as a scan and goes to review, but it isn't read with OCR. Reading it would need Tesseract in the container, and every scan would still need a person to check it.
+- Phase 8: a bill read by AI isn't in the Awaiting review figure either, because the brief says it counts in no total until approved. It shows only in To check and in the month's Note.
+- Phase 8: the AI reads only net, VAT and total, not water, wastewater and sundry. For a month with an approved AI bill, the water, wastewater and sundry columns add up only the bills that have them.
+- Phase 8: like other records, a record read by AI is sent back by the page, so it could be edited before approval. The server checks its types and the approval rules every time, but it doesn't call the AI again to confirm the values.
+- Phase 8: there is no limit on how many times a wrong access code can be tried. The code only unlocks AI reading of bills Hannah uploads, and Anthropic's own rate limits apply. A lockout would need stored state, which this app doesn't keep.
+- Phase 8: the page was tried with a fake AI answer, because no real key is set yet. The real API call hasn't been tried; it will be once the keys are in Vercel.
+- Future work, not built: learning templates from repeated new layouts, a database, logins and stored history. Each would mean storing Hannah's data, which this app avoids.

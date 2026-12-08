@@ -144,7 +144,11 @@ def test_page_says_files_are_not_stored_and_inserts_text_safely():
     status, headers, body = call("GET", "/")
     page = body.decode()
     assert status == 200 and headers["content-type"].startswith("text/html")
-    assert "Your files are not stored." in page
+    for words in ("We don't store your files.", "They are only sent to an outside AI company if you choose to use AI on a bill."):
+        assert page.count(words) == 2   # the start screen and the results
+    assert "never stored" not in page and "Your files are not stored." not in page
+    assert "This sends the bill's text to Anthropic, an outside AI company." in page   # beside the AI button
+    assert "Try reading this with AI" in page
     assert "innerHTML" not in page and "insertAdjacentHTML" not in page and "document.write" not in page
     assert "4000000" in page   # the browser checks the 4 MB limit too
 
@@ -346,3 +350,88 @@ def test_two_uploads_at_once_keep_their_own_results():
 
     assert [json.loads(r[2]) for r in asyncio.run(together())] == alone
     assert alone[0]["totals"] != alone[1]["totals"]
+
+
+# ---------- Phase 8: the AI fallback route (with a fake AI; the real API is never called) ----------
+import anthropic
+import httpx2
+
+from app import ai
+from test_ai import ANSWER, LINES, bill_pdf
+
+
+def ai_form(name, data, code):
+    boundary = "----test-boundary"
+    body = (f"--{boundary}\r\nContent-Disposition: form-data; name=\"code\"\r\n\r\n{code}\r\n"
+            f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{name}\"\r\n"
+            "Content-Type: application/pdf\r\n\r\n").encode() + data + f"\r\n--{boundary}--\r\n".encode()
+    return body, f"multipart/form-data; boundary={boundary}"
+
+
+@pytest.fixture
+def ai_on(monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+    monkeypatch.setenv("AI_ACCESS_CODE", "open-sesame")
+    calls = []
+    monkeypatch.setattr(ai, "ask", lambda pages: calls.append(pages) or json.loads(json.dumps(ANSWER)))
+    return calls
+
+
+def ai_read(path, code="open-sesame"):
+    status, _, body = call("POST", "/api/ai-read", *ai_form(path.name, path.read_bytes(), code))
+    return status, json.loads(body, parse_float=Decimal)
+
+
+def test_without_the_key_or_code_the_ai_feature_is_hidden(tmp_path, monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.setenv("AI_ACCESS_CODE", "open-sesame")
+    assert parse(design_upload()[:1])[1]["ai"] is False
+    assert ai_read(bill_pdf(tmp_path))[0] == 404
+
+
+def test_the_ai_reads_an_unrecognised_bill_with_the_right_access_code(tmp_path, ai_on):
+    assert parse(design_upload()[:1])[1]["ai"] is True
+    status, rec = ai_read(bill_pdf(tmp_path))
+    assert status == 200 and len(ai_on) == 1
+    assert (rec["readMethod"], rec["totalAmount"], rec["reviewStatus"]) == ("ai", Decimal("120.0"), "needs_review")
+
+
+def test_a_wrong_access_code_is_refused_without_calling_the_ai(tmp_path, ai_on):
+    status, body = ai_read(bill_pdf(tmp_path), code="guess")
+    assert status == 403 and body == {"detail": "That access code isn't right."} and ai_on == []
+
+
+def test_the_ai_is_never_called_for_the_design_bills(ai_on):
+    assert parse(design_upload())[0] == 200
+    for path in DESIGN_FILES:
+        status, body = ai_read(path)
+        assert status == 400 and "don't recognise" in body["detail"]
+    assert ai_on == []
+
+
+def test_an_ai_timeout_gives_a_plain_message(tmp_path, ai_on, monkeypatch):
+    def slow(pages):
+        raise anthropic.APITimeoutError(request=httpx2.Request("POST", "https://api.anthropic.com"))
+    monkeypatch.setattr(ai, "ask", slow)
+    assert ai_read(bill_pdf(tmp_path)) == (504, {"detail": "The AI took too long to answer. Please try again later, "
+                                                            "or check this bill by hand."})
+
+
+def test_an_ai_bill_counts_only_once_approved_on_review_and_export(tmp_path, ai_on):
+    _, rec = ai_read(bill_pdf(tmp_path))
+    records = [json.loads(to_json(rec))]
+    assert review(records, [])[1]["totals"]["total"] == Decimal("0")
+    status, result = review(records, ["INV-1001"])
+    assert status == 200 and result["totals"]["total"] == Decimal("120.0")
+    status, _, xlsx = call("POST", "/api/export", json.dumps({"records": records, "approved": ["INV-1001"]}).encode(),
+                           "application/json")
+    assert status == 200
+    ws = load_workbook(BytesIO(xlsx))["Needs review"]
+    assert "Accepted by user" in [c.value for row in ws.iter_rows() for c in row]
+
+
+def test_an_ai_bill_that_fails_a_rule_is_refused_with_a_plain_reason(tmp_path, ai_on, monkeypatch):
+    monkeypatch.setattr(ai, "ask", lambda pages: dict(json.loads(json.dumps(ANSWER)), supplier={"value": None, "page": None, "quote": None}))
+    _, rec = ai_read(bill_pdf(tmp_path))
+    status, body = review([json.loads(to_json(rec))], ["INV-1001"])
+    assert status == 400 and "INV-1001" in body["detail"] and "supplier" in body["detail"]

@@ -167,8 +167,14 @@ def document_row(r):
         "previousBalance": r["previousBalance"], "payments": r["paymentsReceived"],
         "credits": r["creditsAndRebills"], "broughtForward": r["balanceBroughtForward"],
         "amountToPay": r["amountToPay"], "returnToSewer": spids.get("wastewater", {}).get("returnToSewerPercent"),
-        "readMethod": word(r["readMethod"]),
+        "readMethod": read_method(r),
     }
+
+
+def read_method(r):
+    if r["readMethod"] != "ai":
+        return word(r["readMethod"])
+    return "Read by AI, approved by user" if r.get("approval", {}).get("approved") else "Read by AI, not approved"
 
 
 def charge_row(r, c):

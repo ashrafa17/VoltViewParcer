@@ -140,6 +140,8 @@ section.block { padding-top: 56px; }
 .compare .diff { color: var(--amber-ink); font-weight: 600; }
 .decide { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 20px; }
 .decide .btn.plain { background: transparent; border-color: #bf9c63; }
+.ai label { font-weight: 550; }
+.ai input { min-height: 46px; width: 12em; padding: 0 12px; border: 1px solid #bf9c63; border-radius: 10px; font: inherit; background: #fff; }
 .decide .btn.plain:hover { background: #fff; border-color: var(--amber-ink); }
 .decide p { color: var(--soft); flex-basis: 100%; max-width: 62ch; }
 .todo > li.done { background: #fff; border: 1.5px solid var(--line); padding-top: 18px; padding-bottom: 18px; align-items: center; }
@@ -289,7 +291,7 @@ table > tbody > tr.docs > td[colspan] { background: var(--wash); padding: 8px 22
       </div>
       <p id="problem" class="problem" role="alert" hidden></p>
       <p class="small">PDF only, up to 4 MB in total.</p>
-      <p class="kept"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span><strong>Your files are never stored.</strong> Everything is read and then discarded.</span></p>
+      <p class="kept"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span><strong>We don't store your files.</strong> They are only sent to an outside AI company if you choose to use AI on a bill.</span></p>
     </div>
   </div>
 </main>
@@ -350,7 +352,7 @@ table > tbody > tr.docs > td[colspan] { background: var(--wash); padding: 8px 22
         </table>
       </div>
     </section>
-    <p class="end">Your files are not stored. Download the spreadsheet before you close this page.</p>
+    <p class="end">We don't store your files. They are only sent to an outside AI company if you choose to use AI on a bill. Download the spreadsheet before you close this page.</p>
   </div>
 </main>
 
@@ -393,6 +395,7 @@ let records = null;
 let approved = [];          // bill numbers she has accepted; kept in this page only
 let originals = new Map();  // the PDFs she added, so "Open the bill" works without storing them
 let preview = {};           // the first All documents row, from the server, for the column picker
+let aiOn = false;           // the server offers AI reading (Phase 8) only when its keys are set
 
 const $ = id => document.getElementById(id);
 const say = text => { $("status").textContent = text; };
@@ -455,6 +458,7 @@ async function send(fileList) {
 function show(data, stay) {
   records = data.documents;
   preview = data.preview || {};
+  aiOn = !!data.ai;
   setUpPicker();
   const byNumber = new Map(records.filter(r => r.ledgerPosition !== "duplicate").map(r => [r.invoiceNumber, r]));
   const todo = records.filter(open), left = todo.filter(r => !isApproved(r));
@@ -543,6 +547,60 @@ async function decide(number, accept, button, box) {
   }
 }
 
+// ---------- Reading an unrecognised bill with AI (only when she asks) ----------
+const AI_FIELDS = [["supplierName", "Supplier"], ["supplierAccountNumber", "Account number"], ["documentType", "Document type"],
+  ["invoiceNumber", "Document number"], ["invoiceDate", "Issue date"], ["chargeStartDate", "Billing period from"],
+  ["chargeEndDate", "Billing period to"], ["usage", "Usage"], ["unit", "Unit"], ["netAmount", "Net"], ["vatAmount", "VAT"], ["totalAmount", "Total"]];
+
+function aiValues(r) {
+  const table = el("table", null, "compare"), body = el("tbody");
+  table.append(el("caption", "What the AI read, beside the words on the bill it found each value in", "hide"));
+  body.append(...AI_FIELDS.map(([field, label]) => {
+    const found = r.evidence[field], tr = el("tr"), th = el("th", label);
+    th.scope = "row";
+    tr.append(th, el("td", found ? String(found.value) : "Not found", "r"), el("td", found ? `“${found.text}” (page ${found.page})` : ""));
+    return tr;
+  }));
+  table.append(body);
+  return table;
+}
+
+let aiPanels = 0;
+function aiPanel(r, box) {
+  const panel = el("div", null, "decide ai"), id = `ai-code-${++aiPanels}`;
+  const label = el("label", "Access code"), input = el("input"), button = el("button", "Try reading this with AI", "btn main");
+  label.htmlFor = id; input.id = id; input.type = "password"; input.autocomplete = "off"; button.type = "button";
+  button.addEventListener("click", () => readWithAi(r, input, button, box));
+  panel.append(label, input, button, el("p", "This sends the bill's text to Anthropic, an outside AI company."));
+  return panel;
+}
+
+async function readWithAi(r, input, button, box) {
+  const fail = text => { const p = el("p", text, "problem"); p.setAttribute("role", "alert"); box.querySelector(".problem")?.remove(); box.append(p); };
+  if (!input.value) { fail("Type the access code first."); input.focus(); return; }
+  button.disabled = true; button.textContent = "Reading with AI…";
+  try {
+    const form = new FormData();
+    form.append("code", input.value);
+    form.append("file", originals.get(r.sourceFile), r.sourceFile);
+    const response = await fetch("/api/ai-read", { method: "POST", body: form });
+    const read = await response.json();
+    if (!response.ok) { fail(typeof read.detail === "string" ? read.detail : "The AI couldn't read this bill. Please check it by hand."); return; }
+    const again = await fetch("/api/review", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ records: records.map(x => x === r ? read : x), approved }),
+    });
+    const data = await again.json();
+    if (!again.ok) { fail(typeof data.detail === "string" ? data.detail : "That didn't work. Try again."); return; }
+    show(data, true);
+    say("Read by AI. Check each value against the words it was found in.");
+  } catch (e) {
+    fail("The connection dropped, so nothing changed. Try again.");
+  } finally {
+    button.disabled = false; button.textContent = "Try reading this with AI";
+  }
+}
+
 // What a cancelled bill asked for on top of the bill that replaced it.
 function overcharge(m, byNumber) {
   const docs = m.documents.map(d => byNumber.get(d)).filter(Boolean);
@@ -586,6 +644,7 @@ function advice(r) {
   const types = new Set(r.issues.filter(i => i.severity !== "note").map(i => i.type));
   if (r.reviewStatus === "rejected") return "Check the file opens on your computer and isn't password protected, then add it again.";
   if (types.has("scan")) return "This looks like a scan. Ask your supplier for the original PDF, or enter this bill by hand.";
+  if (types.has("readByAi")) return "Check each value against the words it was found in. If they're right, approve the bill to count it.";
   if (types.has("unknownLayout")) return "We can’t read this layout yet. Nothing from this file has been counted.";
   if (types.has("pages")) return "Download a fresh copy from your supplier, then add it again.";
   if (types.has("oddEstimate")) return "Send your supplier a meter reading, and check whether they've since replaced this bill.";
@@ -617,8 +676,9 @@ function drawTodo(todo, extras, months) {
     if (r.invoiceNumber) side.append(el("p", `${TYPES[r.documentType] || "Document"} ${r.invoiceNumber}`, "num"));
     const issues = r.issues.filter(i => i.severity !== "note");
     body.append(el("p", issues.length ? issues[0].description : "We couldn't read this file.", "what"), el("p", advice(r), "do"));
-    const can = !!(r.approval && r.approval.allowed);
-    if (can) body.append(comparison(r));
+    const can = !!(r.approval && r.approval.allowed), byAi = r.readMethod === "ai";
+    if (byAi) body.append(aiValues(r));
+    else if (can) body.append(comparison(r));
     if (!can && issues.length > 1) {
       const more = el("details"), list = el("ul");
       more.append(el("summary", `Show ${issues.length - 1} related ${issues.length === 2 ? "problem" : "problems"}`));
@@ -627,14 +687,17 @@ function drawTodo(todo, extras, months) {
     }
     const row = el("div", null, "decide"), bill = openBill(r);
     if (can) {
-      const use = el("button", `Use ${pounds(r.totalAmount)}`, "btn main");
+      const use = el("button", `${byAi ? "Approve" : "Use"} ${pounds(r.totalAmount)}`, "btn main");
       use.type = "button";
       use.addEventListener("click", () => decide(r.invoiceNumber, true, use, body));
       row.append(use);
     }
     if (bill) row.append(bill);
-    if (can) row.append(el("p", "If you leave it, the spreadsheet shows this amount as awaiting review."));
+    if (can) row.append(el("p", byAi ? "Until you approve it, this bill isn't counted in any total."
+                                     : "If you leave it, the spreadsheet shows this amount as awaiting review."));
+    if (byAi && !can) row.append(el("p", "This bill can't be approved. It needs the supplier, document number, type, billing period, net, VAT and total, with net + VAT equal to the total."));
     if (row.childNodes.length) body.append(row);
+    if (aiOn && r.readMethod === "text_layer" && issues.some(i => i.type === "unknownLayout") && originals.has(r.sourceFile)) body.append(aiPanel(r, body));
     item.append(side, body);
     return item;
   }), ...extras.map(text => {

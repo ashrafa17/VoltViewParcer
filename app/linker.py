@@ -14,12 +14,14 @@ INVOICES = ("invoice", "replacement_invoice")
 COUNTED = ("current", "adjustment")
 # A problem with a bill's amounts, sign, pages, layout, number or billing period leaves its money out of the
 # totals: it is shown as awaiting review instead. ("missingValue" covers a missing number or period.)
+# A bill read by AI (Phase 8) is held back until the user approves it. Approving it lifts these, and only these.
+AI_ISSUES = {"readByAi", "aiValueNotFound", "aiCreditNote"}
 MONEY_OUT = {"pages", "missingValue", "missingAmount", "money", "vat", "sign", "balance", "period",
-             "unknownLayout", "unreadableFile", "scan", "checkFailed"}
+             "unknownLayout", "unreadableFile", "scan", "checkFailed"} | AI_ISSUES
 # Usage is counted when the meter reading checks pass, even if the money is awaiting review.
 # The only problems a user may accept a bill over (Phase 6b). It then counts at its page 1 amounts.
 ACCEPTABLE = {"money", "vat", "balance"}
-USAGE_OUT = {"pages", "missingValue", "reads", "period", "unknownLayout", "unreadableFile", "scan", "checkFailed"}
+USAGE_OUT = {"pages", "missingValue", "reads", "period", "unknownLayout", "unreadableFile", "scan", "checkFailed"} | AI_ISSUES
 # Issues the linker adds. They are removed before linking again.
 LINKER_ISSUES = {"duplicate", "sameNumberDifferentFigures", "creditNotMatched", "partialCredit",
                  "cancelledByMissingCredit", "gap", "overlap", "readsDontCarryOver", "notCheckedAlone"}
@@ -28,6 +30,7 @@ FIGURES = ("documentType", "supplierAccountNumber", "invoiceDate", "chargeStartD
            "waterAmount", "wastewaterAmount", "sundryAmount", "netAmount", "vatAmount", "totalAmount")
 MONEY = {"water": "waterAmount", "wastewater": "wastewaterAmount", "sundry": "sundryAmount",
          "net": "netAmount", "vat": "vatAmount", "total": "totalAmount"}
+AI_MONEY = ("netAmount", "vatAmount", "totalAmount")   # all the AI reads; it doesn't split water from wastewater
 
 
 def link(records, approved=()):
@@ -205,12 +208,12 @@ def unmatched(credit, description, expected=None, actual=None):
 
 
 def check_continuity(current):
-    """Gaps, overlaps and reads that don't carry over, between current bills for the same account and meter."""
+    """Gaps, overlaps and reads that don't carry over, between current bills for the same supplier, account and meter."""
     by_supply = defaultdict(list)
     for rec in current:
         meters = {r["meterSerialNumber"] for r in rec["meterReadings"]}
         if rec["chargeStartDate"] and rec["chargeEndDate"] and len(meters) == 1:
-            by_supply[(rec["supplierAccountNumber"], meters.pop())].append(rec)
+            by_supply[(rec["supplierName"], rec["supplierAccountNumber"], meters.pop())].append(rec)
     for bills in by_supply.values():
         bills.sort(key=lambda r: r["chargeStartDate"])
         for before, after in zip(bills, bills[1:]):
@@ -233,16 +236,23 @@ def check_continuity(current):
                           f"ended at {closing}.", str(closing), str(opening))
 
 
+def by_ai(rec):
+    return rec["readMethod"] == "ai"
+
+
 def money_counted(rec):
-    return counts(rec, MONEY_OUT, [rec[field] for field in MONEY.values()])
+    return counts(rec, MONEY_OUT, [rec[field] for field in (AI_MONEY if by_ai(rec) else MONEY.values())])
 
 
 def usage_counted(rec):
-    return counts(rec, USAGE_OUT, [rec["consumption"]["total"]])
+    # Only m³ is added up: usage in another unit is left out, and the month's note says so.
+    return counts(rec, USAGE_OUT, [rec["consumption"]["total"]]) and rec["consumption"]["unit"] == "m3"
 
 
 def can_accept(rec):
     """A current invoice whose page 1 adds up, kept out only by money, VAT or balance problems."""
+    if by_ai(rec):
+        return can_approve_ai(rec)
     money = [rec[field] for field in MONEY.values()]
     out = {i["type"] for i in rec["issues"] if i["type"] in MONEY_OUT and i["severity"] != "note"}
     return (rec["documentType"] in INVOICES and rec["layout"] is not None and rec["ledgerPosition"] == "current"
@@ -252,18 +262,35 @@ def can_accept(rec):
             and bool(out) and out <= ACCEPTABLE)
 
 
+def can_approve_ai(rec):
+    """A current invoice read by AI with every value we need, net + VAT = total, and dates that make sense.
+    Credit notes read by AI can't be approved in this version. A duplicate isn't current, so it can't either."""
+    start, end = period(rec)
+    net, vat, total = (rec[field] for field in AI_MONEY)
+    other = {i["type"] for i in rec["issues"] if i["type"] in MONEY_OUT and i["severity"] != "note"} - AI_ISSUES
+    return (rec["documentType"] == "invoice" and rec["ledgerPosition"] == "current" and not other
+            and present(rec["supplierName"], rec["invoiceNumber"], start, end, net, vat, total)
+            and net + vat == total and start <= end
+            and (date.fromisoformat(end) - date.fromisoformat(start)).days <= 366
+            and (rec["invoiceDate"] is None or rec["invoiceDate"] >= start))
+
+
 def accepted(rec):
     return bool(rec.get("approval", {}).get("approved"))
 
 
 def counts(rec, leave_out, values):
     # The checks flag a missing value, but records sent back to the server may have lost that flag.
-    return rec["ledgerPosition"] in COUNTED and present(*values) and         (not problems(rec, leave_out) or (leave_out is MONEY_OUT and accepted(rec)))
+    if accepted(rec):   # the user accepted the problems that let a bill be accepted, and only those
+        leave_out = leave_out - ACCEPTABLE - AI_ISSUES
+    return rec["ledgerPosition"] in COUNTED and present(*values) and not problems(rec, leave_out)
 
 
 def awaiting(rec):
-    """A bill we'd count but whose money needs review first: its page 1 total, shown separately."""
-    return rec["ledgerPosition"] in COUNTED and not money_counted(rec) and rec["totalAmount"] is not None
+    """A bill we'd count but whose money needs review first: its page 1 total, shown separately.
+    A bill read by AI isn't: its figures count in no total until the user approves them."""
+    return (rec["ledgerPosition"] in COUNTED and not money_counted(rec) and rec["totalAmount"] is not None
+            and not by_ai(rec))
 
 
 def needs_review(rec):
@@ -300,10 +327,17 @@ def monthly_totals(records, missing, alone=False):
         notes = []
         for r in recs:
             n = r["invoiceNumber"]
-            if r["ledgerPosition"] in COUNTED and not money_counted(r):
+            if by_ai(r) and r["ledgerPosition"] in COUNTED and not accepted(r):
+                notes.append(f"{n} read by AI, not approved: not counted")
+            elif r["ledgerPosition"] in COUNTED and not money_counted(r):
                 notes.append(f"{n} awaiting review: {why(r, MONEY_OUT)}")
             elif r["ledgerPosition"] in COUNTED and not usage_counted(r):
-                notes.append(f"{n} usage left out: {why(r, USAGE_OUT)}")
+                # Usage that passes every check is left out only because of its unit.
+                reason = f"the unit is {r['consumption']['unit'] or 'not shown'}, not m³" \
+                    if counts(r, USAGE_OUT, [r["consumption"]["total"]]) else why(r, USAGE_OUT)
+                notes.append(f"{n} usage left out: {reason}")
+            elif by_ai(r):
+                notes.append(f"{n} read by AI, approved by user")
             elif accepted(r):
                 notes.append(f"{n} accepted by user at its page 1 total: {why(r, MONEY_OUT)}")
             elif needs_review(r):
@@ -327,7 +361,8 @@ def monthly_totals(records, missing, alone=False):
         held = [r["totalAmount"] for r in recs if awaiting(r)]
         row = {"month": label, "periodStart": start, "usage": sum(usage) if usage else None}
         for key, field in MONEY.items():
-            row[key] = sum((r[field] for r in money), Decimal("0")) if money else None
+            found = [r[field] for r in money if r[field] is not None]   # a bill read by AI has no water/wastewater split
+            row[key] = sum(found, Decimal("0")) if found else None
         row["awaitingReview"] = sum(held, Decimal("0")) if held else None
         row.update({"documents": [r["invoiceNumber"] for r in recs if r["ledgerPosition"] != "duplicate"],
                     "state": "Provisional" if provisional else "Final", "note": "; ".join(notes)})
