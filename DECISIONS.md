@@ -13,8 +13,9 @@
 - Done before Phase 6: a month is Provisional if a counted bill needs review, or if only one document is uploaded. Money is written to JSON as exact numbers, and `results/cloudberry_all_bills.json` holds all 28 records. Phase 9 (scans) is future work. 129 tests pass.
 - Done: Phase 6 (endpoint and page). `app/main.py` has `POST /api/parse`, `POST /api/export` and the page at `GET /`. 139 tests pass.
 - Done: Phase 6b (accept a flagged bill). Hannah can accept a bill whose only problems are with its sums, and undo it. Accepting 20010472011 and 20010472022 gives £30,252.10 confirmed and £0.00 awaiting review. 156 tests pass.
-- Next: Phase 7 (deploy, then column picker).
-- Not started: Phases 7 and 8.
+- Done: Phase 7a (deploy). Live at https://voltview-parser.vercel.app, served from London (lhr1). The 10 design bills give £9,212.63 there.
+- Next: Phase 7b (column picker).
+- Not started: Phase 8.
 
 ## Output
 
@@ -52,6 +53,7 @@
 - Phase 6b: every document has `approval`: `{"allowed": true/false, "approved": true/false}`. `link(records, approved)` works it out every time from the records and the list of accepted bill numbers. Any `approval` sent in with a record is replaced.
 - Phase 6b: `POST /api/review` takes `{"records": [...], "approved": [...]}` and returns the same shape as `/api/parse`. `POST /api/export` takes the same optional `approved` list. Both use the same size limit and record checks.
 - Phase 6b: the Needs review tab has an Outcome column: "Open" or "Accepted by user". The month's note says "N accepted by user at its page 1 total: <the problem>".
+- Phase 7a: the app is live at https://voltview-parser.vercel.app (Vercel project `voltview-parser`).
 
 ## Approach
 
@@ -114,6 +116,11 @@
 - Phase 6b: a number in the `approved` list that doesn't qualify (fine already, a credit note, not uploaded, or failing any rule above) is refused with a 400 and a plain message naming the bill. Nothing is counted for that request.
 - Phase 6b: undo is the same request with the number left out of the list. Nothing is stored: the list lives only in the page.
 - Phase 6b: tried on the page with all 28 bills. Accepting 011 gave £28,608.77, and then accepting 022 gave £30,252.10 and £0.00 awaiting review. The download sent both numbers and returned the spreadsheet. Undo on 011 gave £29,051.57. "Open the bill" opens the PDF already in the browser, without sending it anywhere.
+- Phase 7a: `Dockerfile` uses `python:3.12-slim`, installs `requirements.txt`, copies only `app/` and `mappings/`, and starts uvicorn on `$PORT`, or 80 if it isn't set, with the access log off.
+- Phase 7a: deployed with Vercel's container runtime (beta), checked against Vercel's docs on 8 December 2026. `vercel.json` sets `"framework": "container"`, because Vercel would otherwise detect a Python/FastAPI project and not use the Dockerfile. It also sets `"regions": ["lhr1"]` (London). The live responses carry `x-vercel-id: lhr1::…`, which confirms the region.
+- Phase 7a: `.dockerignore` and `.vercelignore` leave out `bills/`, `results/`, `.env` files, `.venv/`, `.git/`, `.claude/` and `tests/`, so no customer data or secrets are uploaded or built into the image.
+- Phase 7a: deployed with `npx.cmd vercel deploy --prod` after `vercel link --project voltview-parser`. The folder name has capitals, which Vercel doesn't allow in a project name. The CLI's attempt to connect the GitHub repo failed, so pushes don't deploy automatically: each deploy is run by hand.
+- Phase 7a: tested on the live link. The 10 design bills give £9,212.63 and 2,105 m³, with February 2025 at £899.92 and 219 m³. The Excel download adds up to £9,212.63. A 5 MB request is refused by Vercel with 413 before it reaches the app.
 
 ## Edge cases
 
@@ -152,6 +159,9 @@
 - Phase 6: the page shows a total for the whole upload, worked out by the server. It doesn't add anything up in the browser.
 - Phase 6b: the server doesn't run the checks again, so it can't tell whether the problems in a record sent back have been edited. A forged `approval` is ignored, but the issues themselves are trusted, as in Phase 6.
 - Phase 6b: accepting a bill counts its page 1 total because it's the figure the supplier asks to be paid. When page 1 and page 4 differ (011), Hannah decides, and the spreadsheet records that she did.
+- Phase 7a: the container wasn't built locally, because Docker isn't installed on this machine. Vercel built it from the Dockerfile, and the live link was tested instead.
+- Phase 7a: the container runs as root, because port 80 below 1024 may need it on Vercel's runtime. It stores nothing and has no secrets.
+- Phase 7a: the Vercel CLI wrote `.env.local` with a short-lived Vercel token (`VERCEL_OIDC_TOKEN`) and added `.vercel` and `.env*` to `.gitignore`. `.env*` was replaced by the existing `.env.*` rule, which already covers it.
 
 ## Trade-offs
 

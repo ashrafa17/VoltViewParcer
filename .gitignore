@@ -53,3 +53,6 @@ Thumbs.db
 
 # Excel output holds customer bill data: never commit
 results/*.xlsx
+
+# Vercel CLI link for this folder
+.vercel/

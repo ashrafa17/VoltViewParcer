@@ -1,0 +1,13 @@
+# Customer data is never uploaded to Vercel
+bills/
+results/
+# Not needed to run the app
+.git/
+.venv/
+.claude/
+tests/
+**/__pycache__/
+.pytest_cache/
+*.docx
+.env
+.env.*
