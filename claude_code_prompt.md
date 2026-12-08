@@ -240,6 +240,28 @@ I'll now add the 18 unseen PDFs to `bills/blind/`.
 
 **STOP.** Tell me how to run it on my computer and what to try.
 
+## Phase 6b: Let the user accept a flagged bill
+
+The page already has the buttons. It needs this from the server:
+
+- Every document has "approval": {"allowed": true or false, "approved": true or false}.
+- POST /api/review takes {"records": [...], "approved": ["bill number", ...]} and returns the same shape as /api/parse. Use the same size limit and record checks as /api/export.
+- POST /api/export accepts the same optional "approved" list.
+- The server works out "approval" itself every time, from the records and the "approved" list. Ignore any approval values inside the records the page sends.
+
+Rules:
+
+- Allow it only for a recognised invoice or replacement invoice that is current, has its number, period and all page 1 amounts, where water + waste + sundry = net and net + VAT = total, and where only money, VAT or balance problems are keeping its money out. Never for credit notes, missing pages, unknown layouts, sign or period problems.
+- Refuse a number that doesn't qualify with a 400 and a plain message.
+- An accepted bill counts using its page 1 amounts. Never change a printed figure.
+- Its problems stay in the record, and reviewStatus stays needs_review. The month is Final only if nothing else in it is open.
+- In Excel, add an Outcome column to Needs review: "Open" or "Accepted by user". Say it in the month's Note too.
+- Nothing is stored.
+
+Tests, written first: accepting 20010472011 and 20010472022 gives £30,252.10 confirmed and £0.00 awaiting review; accepting one moves only that amount, and leaving it out of the list undoes it; a bill that doesn't qualify is refused; a forged approval inside a record is ignored; with none accepted, nothing changes.
+
+**STOP.** Tell me how to open the page.
+
 ## Phase 7: Deploy, then column picker (15 minutes)
 
 ### 7a. Deploy (10 minutes)

@@ -159,13 +159,14 @@ def read_row(r, m):
 def review_rows(docs, missing):
     rows = [{"number": r["invoiceNumber"], "file": r["sourceFile"], "wrong": i["description"],
              "onBill": shown(i["actual"]), "expected": shown(i["expected"]),
-             "todo": ADVICE.get(i["type"], DEFAULT_ADVICE)}
+             "todo": ADVICE.get(i["type"], DEFAULT_ADVICE),
+             "outcome": "Accepted by user" if r.get("approval", {}).get("approved") else "Open"}
             for r in docs for i in r["issues"] if i["severity"] in ("review", "reject")]
     for m in missing:
         when = f"It belongs to {m['month']}." if m["month"] else \
             "We can't tell which month it belongs to, so the totals may be incomplete."
         rows.append({"number": m["number"], "wrong": f"Named on {', '.join(m['namedBy'])} but not uploaded. {when}",
-                     "todo": ADVICE["missingDocument"]})
+                     "todo": ADVICE["missingDocument"], "outcome": "Open"})
     return rows or [{"number": "Nothing to review"}]
 
 

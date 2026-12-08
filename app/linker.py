@@ -17,6 +17,8 @@ COUNTED = ("current", "adjustment")
 MONEY_OUT = {"pages", "missingValue", "missingAmount", "money", "vat", "sign", "balance", "period",
              "unknownLayout", "unreadableFile", "scan", "checkFailed"}
 # Usage is counted when the meter reading checks pass, even if the money is awaiting review.
+# The only problems a user may accept a bill over (Phase 6b). It then counts at its page 1 amounts.
+ACCEPTABLE = {"money", "vat", "balance"}
 USAGE_OUT = {"pages", "missingValue", "reads", "period", "unknownLayout", "unreadableFile", "scan", "checkFailed"}
 # Issues the linker adds. They are removed before linking again.
 LINKER_ISSUES = {"duplicate", "sameNumberDifferentFigures", "creditNotMatched", "partialCredit",
@@ -28,7 +30,8 @@ MONEY = {"water": "waterAmount", "wastewater": "wastewaterAmount", "sundry": "su
          "net": "netAmount", "vat": "vatAmount", "total": "totalAmount"}
 
 
-def link(records):
+def link(records, approved=()):
+    """approved: bill numbers the user has accepted. Only those that qualify are counted (see can_accept)."""
     for rec in records:
         reset(rec)
     missing = {}   # number -> {"number", "namedBy", "month"}
@@ -62,6 +65,10 @@ def link(records):
                     issue["severity"] = "note"
 
     check_continuity([r for r in docs.values() if r["ledgerPosition"] == "current"])
+    for rec in records:
+        # Worked out here every time: any approval sent in with a record is ignored.
+        allowed = can_accept(rec)
+        rec["approval"] = {"allowed": allowed, "approved": allowed and rec["invoiceNumber"] in approved}
     if len(records) == 1:
         add_issue(records[0], "notCheckedAlone", "note", "Not checked against other documents.")
     for rec in records:
@@ -234,9 +241,24 @@ def usage_counted(rec):
     return counts(rec, USAGE_OUT, [rec["consumption"]["total"]])
 
 
+def can_accept(rec):
+    """A current invoice whose page 1 adds up, kept out only by money, VAT or balance problems."""
+    money = [rec[field] for field in MONEY.values()]
+    out = {i["type"] for i in rec["issues"] if i["type"] in MONEY_OUT and i["severity"] != "note"}
+    return (rec["documentType"] in INVOICES and rec["layout"] is not None and rec["ledgerPosition"] == "current"
+            and present(rec["invoiceNumber"], *period(rec), *money)
+            and rec["waterAmount"] + rec["wastewaterAmount"] + rec["sundryAmount"] == rec["netAmount"]
+            and rec["netAmount"] + rec["vatAmount"] == rec["totalAmount"]
+            and bool(out) and out <= ACCEPTABLE)
+
+
+def accepted(rec):
+    return bool(rec.get("approval", {}).get("approved"))
+
+
 def counts(rec, leave_out, values):
     # The checks flag a missing value, but records sent back to the server may have lost that flag.
-    return rec["ledgerPosition"] in COUNTED and present(*values) and not problems(rec, leave_out)
+    return rec["ledgerPosition"] in COUNTED and present(*values) and         (not problems(rec, leave_out) or (leave_out is MONEY_OUT and accepted(rec)))
 
 
 def awaiting(rec):
@@ -246,7 +268,7 @@ def awaiting(rec):
 
 def needs_review(rec):
     """Counted, but a person should look at it first: the month is Provisional (e.g. a missing date)."""
-    return rec["ledgerPosition"] in COUNTED and rec["reviewStatus"] == "needs_review"
+    return rec["ledgerPosition"] in COUNTED and rec["reviewStatus"] == "needs_review" and not accepted(rec)
 
 
 def problems(rec, types):
@@ -282,6 +304,8 @@ def monthly_totals(records, missing, alone=False):
                 notes.append(f"{n} awaiting review: {why(r, MONEY_OUT)}")
             elif r["ledgerPosition"] in COUNTED and not usage_counted(r):
                 notes.append(f"{n} usage left out: {why(r, USAGE_OUT)}")
+            elif accepted(r):
+                notes.append(f"{n} accepted by user at its page 1 total: {why(r, MONEY_OUT)}")
             elif needs_review(r):
                 notes.append(f"{n} needs review: {why(r)}")
             elif r["ledgerPosition"] == "unresolved":

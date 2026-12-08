@@ -322,3 +322,56 @@ def test_single_upload_is_provisional_and_not_checked_against_others():
     dec = month(result, "December 2024")
     assert (dec["total"], dec["state"], dec["note"]) == \
         (Decimal("953.65"), "Provisional", "Not checked against other documents.")
+
+
+# ---------- Phase 6b: which bills can be accepted ----------
+
+def approval(rec):
+    return rec["approval"]
+
+
+def test_a_bill_with_only_a_money_problem_can_be_accepted_and_then_counts():
+    good, bad = upload("20010472001", "20010472002")
+    add_issue(bad, "money", "review", "A charge line doesn't add up.")
+    assert approval(link([good, bad])["documents"][1]) == {"allowed": True, "approved": False}
+    result = link([good, bad], approved=["20010472002"])
+    assert approval(bad) == {"allowed": True, "approved": True}
+    assert result["totals"] == {"total": Decimal("1960.34"), "awaitingReview": Decimal("0"), "usage": 477}
+    assert bad["reviewStatus"] == "needs_review"
+    jan = month(result, "January 2025")
+    assert jan["state"] == "Final" and jan["note"].startswith("20010472002 accepted by user")
+
+
+@pytest.mark.parametrize("kind", ["sign", "period", "pages", "unknownLayout", "missingAmount"])
+def test_never_allowed_with_other_problems(kind):
+    good, bad = upload("20010472001", "20010472002")
+    add_issue(bad, "money", "review", "A charge line doesn't add up.")
+    add_issue(bad, kind, "review", "made-up failure")
+    result = link([good, bad], approved=["20010472002"])
+    assert approval(bad) == {"allowed": False, "approved": False}
+    assert result["totals"]["total"] == Decimal("953.65")
+
+
+def test_never_allowed_when_page_1_does_not_add_up():
+    good, bad = upload("20010472001", "20010472002")
+    add_issue(bad, "money", "review", "made-up failure")
+    bad["netAmount"] += Decimal("1.00")
+    link([good, bad])
+    assert approval(bad)["allowed"] is False
+
+
+def test_never_allowed_for_a_credit_note_or_a_bill_with_no_problem():
+    result = link(upload("20010472003", "30000158001", "20010472004"))
+    assert all(not approval(d)["allowed"] for d in result["documents"])
+
+
+def test_month_stays_provisional_if_something_else_is_open():
+    good, bad = upload("20010472001", "20010472002")
+    other = upload("20010472003")[0]
+    other["chargeStartDate"], other["chargeEndDate"] = bad["chargeStartDate"], bad["chargeEndDate"]
+    other["invoiceNumber"] = "20010479999"
+    add_issue(bad, "money", "review", "made-up failure")
+    add_issue(other, "money", "review", "made-up failure")
+    result = link([good, bad, other], approved=["20010472002"])
+    jan = month(result, "January 2025")
+    assert jan["state"] == "Provisional" and jan["total"] == Decimal("1006.69")

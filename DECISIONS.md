@@ -12,6 +12,7 @@
 - Done: Phase 5 (blind run). The first run on the 18 unseen bills is saved in `results/blind_first_run.json` (committed before any PDF was opened or code changed). Score: 177 of 179 fields correct, 0 silent errors. After five fixes, all 179 are correct and only the two bills with genuine supplier errors need review. 124 tests pass.
 - Done before Phase 6: a month is Provisional if a counted bill needs review, or if only one document is uploaded. Money is written to JSON as exact numbers, and `results/cloudberry_all_bills.json` holds all 28 records. Phase 9 (scans) is future work. 129 tests pass.
 - Done: Phase 6 (endpoint and page). `app/main.py` has `POST /api/parse`, `POST /api/export` and the page at `GET /`. 139 tests pass.
+- Done: Phase 6b (accept a flagged bill). Hannah can accept a bill whose only problems are with its sums, and undo it. Accepting 20010472011 and 20010472022 gives £30,252.10 confirmed and £0.00 awaiting review. 156 tests pass.
 - Next: Phase 7 (deploy, then column picker).
 - Not started: Phases 7 and 8.
 
@@ -48,6 +49,9 @@
 - Phase 6: `POST /api/parse` takes one or more files in the form field `files` and returns JSON: `documents` (the linked records), `months`, `totals` (`total`, `awaitingReview`, `usage`), `missingDocuments` and `messages`. Money is a JSON number.
 - Phase 6: `POST /api/export` takes JSON `{"records": [...], "columns": [...] or null}` and returns `water-bills.xlsx`. `null` columns gives Essentials.
 - Phase 6: errors come back as `{"detail": "..."}` in plain words: 400 for no files or unreadable records, 413 for an upload over the limit.
+- Phase 6b: every document has `approval`: `{"allowed": true/false, "approved": true/false}`. `link(records, approved)` works it out every time from the records and the list of accepted bill numbers. Any `approval` sent in with a record is replaced.
+- Phase 6b: `POST /api/review` takes `{"records": [...], "approved": [...]}` and returns the same shape as `/api/parse`. `POST /api/export` takes the same optional `approved` list. Both use the same size limit and record checks.
+- Phase 6b: the Needs review tab has an Outcome column: "Open" or "Accepted by user". The month's note says "N accepted by user at its page 1 total: <the problem>".
 
 ## Approach
 
@@ -105,6 +109,11 @@
 - Phase 6: the page uses the Schibsted Grotesk font, built into the HTML file under the SIL Open Font Licence, so nothing loads from other sites.
 - Phase 6: problems are shown in words ("2 need review", "Provisional", each reason), not only by colour. Buttons have visible focus outlines, and the table has row and column headers.
 - Phase 6: "Choose a folder" sends only the files ending in .pdf. A folder upload's file names include their folder, which is removed so only the file name is shown.
+- Phase 6b: a bill can be accepted only if all of these hold. It is a recognised invoice or replacement invoice, and `current`. It has its number, both period dates and all six page 1 amounts. On page 1, water + wastewater + sundry = net and net + VAT = total. Its only problems that keep money out are `money`, `vat` or `balance`. So never a credit note, and never with `pages`, `unknownLayout`, `sign`, `period`, `missingValue` or `missingAmount`.
+- Phase 6b: an accepted bill counts at its page 1 amounts. No figure is changed. Its issues stay in the record and its `reviewStatus` stays `needs_review`. Its month is Final only if nothing else in it is open.
+- Phase 6b: a number in the `approved` list that doesn't qualify (fine already, a credit note, not uploaded, or failing any rule above) is refused with a 400 and a plain message naming the bill. Nothing is counted for that request.
+- Phase 6b: undo is the same request with the number left out of the list. Nothing is stored: the list lives only in the page.
+- Phase 6b: tried on the page with all 28 bills. Accepting 011 gave £28,608.77, and then accepting 022 gave £30,252.10 and £0.00 awaiting review. The download sent both numbers and returned the spreadsheet. Undo on 011 gave £29,051.57. "Open the bill" opens the PDF already in the browser, without sending it anywhere.
 
 ## Edge cases
 
@@ -141,6 +150,8 @@
 - Phase 6: the tests call the app directly with a small helper, not FastAPI's TestClient. TestClient needs the extra library `httpx`, which wasn't installed.
 - Phase 6: the checks are not run again on export, only the linking. Records sent back could be edited to hide a problem. They are Hannah's own records, and the brief asks only for links and totals to be recalculated.
 - Phase 6: the page shows a total for the whole upload, worked out by the server. It doesn't add anything up in the browser.
+- Phase 6b: the server doesn't run the checks again, so it can't tell whether the problems in a record sent back have been edited. A forged `approval` is ignored, but the issues themselves are trusted, as in Phase 6.
+- Phase 6b: accepting a bill counts its page 1 total because it's the figure the supplier asks to be paid. When page 1 and page 4 differ (011), Hannah decides, and the spreadsheet records that she did.
 
 ## Trade-offs
 

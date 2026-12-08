@@ -82,7 +82,7 @@ def test_friendly_words(all_ten):
 def test_needs_review_says_nothing_to_review_when_empty(all_ten):
     assert table(all_ten["Needs review"]) == [
         {"Document number": "Nothing to review", "File": None, "What's wrong": None,
-         "On the bill": None, "We expected": None, "What to do": None}]
+         "On the bill": None, "We expected": None, "What to do": None, "Outcome": None}]
 
 
 def test_needs_review_lists_problems_and_missing_documents():

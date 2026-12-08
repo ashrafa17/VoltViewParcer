@@ -1,7 +1,8 @@
 """The two routes and the page. Nothing is saved to disk or written to a log.
 
 POST /api/parse   one or more PDFs -> linked records, monthly totals and missing documents (JSON)
-POST /api/export  those records (+ optional columns) -> the Excel file; links and totals are worked out again here
+POST /api/review  those records + the bills the user accepted -> the same as /api/parse, worked out again
+POST /api/export  those records (+ optional columns and accepted bills) -> the Excel file, worked out again
 GET  /            the page for Hannah
 """
 import json
@@ -52,29 +53,55 @@ async def parse(request: Request):
     return Response(to_json(link(records)), media_type="application/json")
 
 
+@app.post("/api/review")
+async def review(request: Request):
+    """The same records with the user's accepted bills: the same answer as /api/parse, worked out again."""
+    records, _, approved = await read_records(request)
+    return Response(to_json(relink(records, approved)), media_type="application/json")
+
+
 @app.post("/api/export")
 async def export(request: Request):
-    body = await read_body(request)
-    try:
-        sent = json.loads(body, parse_float=Decimal)   # money comes back exactly as it was sent
-    except ValueError:
-        raise HTTPException(400, "The records couldn't be read.")
-    records = sent.get("records") if isinstance(sent, dict) else None
-    columns = sent.get("columns") if isinstance(sent, dict) else None
-    if not isinstance(records, list) or not all(isinstance(r, dict) and RECORD_KEYS <= set(r) for r in records):
-        raise HTTPException(400, "The records couldn't be read. Please read the bills again.")
-    if columns is not None and not (isinstance(columns, list) and all(isinstance(c, str) for c in columns)):
-        raise HTTPException(400, "The list of columns couldn't be read.")
-    try:
-        result = link(records)
-    except (KeyError, TypeError, ValueError, AttributeError):
-        raise HTTPException(400, "The records couldn't be read. Please read the bills again.")
+    records, columns, approved = await read_records(request)
+    result = relink(records, approved)
     try:
         xlsx = to_excel(result, columns)
     except ValueError as e:   # an unknown column
         raise HTTPException(400, str(e))
     return Response(xlsx, media_type=XLSX,
                     headers={"Content-Disposition": 'attachment; filename="water-bills.xlsx"'})
+
+
+async def read_records(request):
+    """Records sent back by the page, checked. Returns (records, columns, approved bill numbers)."""
+    body = await read_body(request)
+    try:
+        sent = json.loads(body, parse_float=Decimal)   # money comes back exactly as it was sent
+    except ValueError:
+        raise HTTPException(400, "The records couldn't be read.")
+    if not isinstance(sent, dict):
+        raise HTTPException(400, "The records couldn't be read. Please read the bills again.")
+    records, columns, approved = sent.get("records"), sent.get("columns"), sent.get("approved", [])
+    if not isinstance(records, list) or not all(isinstance(r, dict) and RECORD_KEYS <= set(r) for r in records):
+        raise HTTPException(400, "The records couldn't be read. Please read the bills again.")
+    if columns is not None and not (isinstance(columns, list) and all(isinstance(c, str) for c in columns)):
+        raise HTTPException(400, "The list of columns couldn't be read.")
+    if not (isinstance(approved, list) and all(isinstance(n, str) for n in approved)):
+        raise HTTPException(400, "The list of accepted bills couldn't be read.")
+    return records, columns, approved
+
+
+def relink(records, approved):
+    """Links, approvals and totals, always worked out here. A bill that can't be accepted is refused."""
+    try:
+        result = link(records, approved)
+    except (KeyError, TypeError, ValueError, AttributeError):
+        raise HTTPException(400, "The records couldn't be read. Please read the bills again.")
+    for number in approved:
+        if not any(r["invoiceNumber"] == number and r["approval"]["approved"] for r in result["documents"]):
+            raise HTTPException(400, f"Bill {number} can't be added to the total. Only a bill whose page 1 figures "
+                                     "add up, and whose only problem is with its charges, VAT or balance, can be accepted.")
+    return result
 
 
 async def read_body(request):
