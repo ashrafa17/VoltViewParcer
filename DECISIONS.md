@@ -16,6 +16,7 @@
 - Done: Phase 7a (deploy). Live at https://voltview-parser.vercel.app, served from London (lhr1). The 10 design bills give £9,212.63 there.
 - Done: Phase 7b (column picker). Hannah picks Essentials, Everything or her own columns for the All documents tab. Locked columns are always included, even if a request leaves them out. The home page uses the new heading font and right-hand side. 160 tests pass, and all 28 bills still give £27,408.24 confirmed, £2,843.86 awaiting review and 6,434 m³.
 - Approved: Phase 7b, and deployed by the push to `main`.
+- Done: review fixes after Phase 7b. A code review of `app/` found 6 problems. Each server fix got a test that failed first. 173 tests pass, and all 28 bills still give £27,408.24 confirmed, £2,843.86 awaiting review and 6,434 m³. Accepting both flagged bills gives £30,252.10 and £0.00 awaiting review.
 - Next: Phase 8. Not started.
 
 ## Output
@@ -57,6 +58,9 @@
 - Phase 7a: the app is live at https://voltview-parser.vercel.app (Vercel project `voltview-parser`).
 - Phase 7b: `GET /api/columns` returns the locked columns, the optional columns in groups (each marked if it is in Essentials), the two presets and the default. The groups live in `mappings/cloudberry.json`, so a new customer's mapping sets its own.
 - Phase 7b: `/api/parse` and `/api/review` also return `preview`: the first row of All documents as text (dates dd/mm/yyyy, money with two decimals), so the picker shows real values without working anything out in the browser.
+- After Phase 7b: records sent back to `/api/review` and `/api/export` are checked in one place (`worked_out` in `app/main.py`). Dates must be real dates or empty, money a number or empty, and lists and objects the right kind. Any record the app can't handle, at that check or later while linking, previewing or writing the spreadsheet, gets a 400 with "The records couldn't be read. Please read the bills again." Python's own error text is never shown. Empty values are still accepted, so a credit note without a due date and an unrecognised bill still work.
+- After Phase 7b: an unknown column is checked before any work is done, and keeps its own message, "Unknown columns: …".
+- After Phase 7b: reading, checking and linking the PDFs, and making the spreadsheet, run in FastAPI's thread pool, so one upload doesn't hold up other requests. Each request works only on its own files, still in memory. A test sends two different sets of bills at once and checks each gets the same answer as when sent alone.
 - Phase 7b: the page sends `columns: null` when the choice is exactly Essentials, and the list of chosen columns otherwise. The spreadsheet keeps its own column order whatever order they were ticked in.
 
 ## Approach
@@ -128,6 +132,7 @@
 - Phase 7b: the picker follows the Lovable design. It is a native `<dialog>`, so the keyboard, Esc and focus work without extra code. Picking a column moves the choice to Custom; choosing exactly the Essentials columns again moves it back.
 - Phase 7b: the heading font is Newsreader 400 (SIL Open Font Licence), built into the page like Schibsted Grotesk: `newsreader-400-latin.woff2` from Google Fonts, 22,480 bytes. Nothing loads from other sites.
 - Phase 7b: the right-hand side of the home page follows the design: steps 01 to 03, the drop box, the 4 MB note and "Your files are never stored". The reading screen follows the design too: a serif heading and a bar. The server answers only once, so the bar can't show real progress. It creeps towards 90% over 8 seconds and never looks finished early. "Try with sample bills" is left out, because no sample bills can ship with the app.
+- After Phase 7b: the picker's preview shows whole numbers such as usage with a thousands separator (1,234), as the spreadsheet does. Both download buttons share one "downloading" state, so a second click does nothing until the first download finishes or fails. Tried on the page: three clicks during one download sent one request.
 - Phase 7b: tried on the page with all 28 bills, at desktop and phone width. Essentials shows 15 of 31 columns, Everything 31 of 31. A download with Essentials sent `null`, and a custom one sent 19 columns and returned the spreadsheet.
 
 ## Edge cases

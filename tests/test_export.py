@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from openpyxl import load_workbook
 
-from app.export import MAPPING, WORDS, to_excel
+from app.export import MAPPING, WORDS, as_text, to_excel
 from app.linker import link
 from tests.test_linker import ALL, upload
 
@@ -191,3 +191,7 @@ def test_column_groups_cover_every_optional_column_once():
     grouped = [f for g in tab["groups"] for f in g["fields"]]
     optional = [c["field"] for c in tab["columns"] if c["field"] not in tab["locked"]]
     assert sorted(grouped) == sorted(optional) and len(grouped) == len(set(grouped))
+
+
+def test_preview_text_uses_the_same_thousands_separator_as_the_spreadsheet():
+    assert (as_text(1234), as_text(219), as_text(Decimal("1234.5"))) == ("1,234", "219", "1,234.50")

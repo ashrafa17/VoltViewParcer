@@ -686,7 +686,10 @@ function monthRows(m, i, byNumber) {
 }
 
 // ---------- Actions ----------
+let downloading = false;   // shared by both download buttons: a second click waits for the first to finish
 async function download() {
+  if (downloading) return;
+  downloading = true;
   const button = $("download"), label = button.querySelector("span");
   button.disabled = true; label.textContent = "Making your spreadsheet…"; $("export-problem").hidden = true;
   const fail = text => { $("export-problem").textContent = text; $("export-problem").hidden = false; };
@@ -705,6 +708,7 @@ async function download() {
   } catch (e) {
     fail("The connection dropped, so the spreadsheet wasn't made. Check your internet and try again.");
   } finally {
+    downloading = false;
     button.disabled = false; label.textContent = "Download spreadsheet";
   }
 }

@@ -2,15 +2,20 @@
 import asyncio
 import json
 import tempfile
+import threading
 from decimal import Decimal
 from io import BytesIO
 from pathlib import Path
 
+import pytest
 from openpyxl import load_workbook
+
+from app import main
 
 from app.export import to_json
 from app.main import MAX_BODY_BYTES, app
 from app.parser import parse_file
+from test_parser_rules import make_pdf
 
 DESIGN = Path(__file__).resolve().parent.parent / "bills" / "design"
 DESIGN_FILES = sorted(DESIGN.glob("*.pdf"))
@@ -18,6 +23,10 @@ DESIGN_FILES = sorted(DESIGN.glob("*.pdf"))
 
 def call(method, path, body=b"", content_type=None):
     """Send one request to the app and return (status, headers, body)."""
+    return asyncio.run(acall(method, path, body, content_type))
+
+
+async def acall(method, path, body=b"", content_type=None):
     sent = []
     headers = [(b"content-length", str(len(body)).encode())]
     if content_type:
@@ -33,7 +42,7 @@ def call(method, path, body=b"", content_type=None):
     scope = {"type": "http", "method": method, "path": path, "raw_path": path.encode(), "query_string": b"",
              "headers": headers, "http_version": "1.1", "scheme": "http", "server": ("test", 80),
              "client": ("test", 1), "root_path": ""}
-    asyncio.run(app(scope, receive, send))
+    await app(scope, receive, send)
     start = next(m for m in sent if m["type"] == "http.response.start")
     out = b"".join(m.get("body", b"") for m in sent if m["type"] == "http.response.body")
     return start["status"], {k.decode(): v.decode() for k, v in start["headers"]}, out
@@ -271,3 +280,69 @@ def test_parse_gives_a_preview_of_the_first_spreadsheet_row():
     assert (preview["number"], preview["periodFrom"], preview["total"], preview["type"]) == \
         ("20010472001", "01/12/2024", "953.65", "Invoice")
     assert preview["file"] == "2025-01-01_20010472001.pdf"
+
+
+# ---------- Records sent back, and reading off the event loop ----------
+UNREADABLE = "The records couldn't be read. Please read the bills again."
+
+
+@pytest.mark.parametrize("field, value", [
+    ("invoiceDate", "bad"), ("dueDate", "bad"), ("chargeStartDate", 5), ("supplyPoints", None),
+    ("charges", None), ("consumption", None), ("totalAmount", "953.65"), ("evidence", []),
+])
+def test_a_record_with_a_value_the_app_cannot_handle_is_refused_plainly(field, value):
+    records = json.loads(call("POST", "/api/parse", *multipart(design_upload()[:1]))[2])["documents"]
+    records[0][field] = value
+    for path in ("/api/review", "/api/export"):
+        status, _, body = call("POST", path, json.dumps({"records": records}).encode(), "application/json")
+        assert (status, json.loads(body)) == (400, {"detail": UNREADABLE}), path
+
+
+def test_an_unknown_column_keeps_its_clear_message():
+    status, _, body = export([], ["notAColumn"])
+    assert (status, json.loads(body)) == (400, {"detail": "Unknown columns: notAColumn"})
+
+
+def test_a_credit_note_an_unrecognised_bill_and_a_non_pdf_work_through_review_and_download(tmp_path):
+    other = make_pdf(tmp_path / "other.pdf", [[(420, 700, "Account Number 1234567")]])
+    credit = next(f for f in DESIGN_FILES if "30000158001" in f.name)
+    status, result = parse([(credit.name, credit.read_bytes()), ("other.pdf", other.read_bytes()),
+                            ("notes.pdf", b"This is not a PDF")])
+    assert status == 200
+    assert {d["documentType"] for d in result["documents"]} == {"credit_note", "unknown"}
+    records = json.loads(to_json(result))["documents"]
+    assert review(records, [])[0] == 200
+    assert export(records)[0] == 200
+
+
+def test_reading_pdfs_does_not_stop_other_requests(monkeypatch):
+    started, released = threading.Event(), threading.Event()
+
+    def slow_parse(name, data):
+        started.set()
+        assert released.wait(5), "the page couldn't be served while a PDF was being read"
+        return real_parse(name, data)
+
+    real_parse = main.parse_file
+    monkeypatch.setattr(main, "parse_file", slow_parse)
+
+    async def both():
+        upload = asyncio.create_task(acall("POST", "/api/parse", *multipart(design_upload()[:1])))
+        await asyncio.to_thread(started.wait, 5)
+        page = await acall("GET", "/")
+        released.set()
+        return page[0], (await upload)[0]
+
+    assert asyncio.run(both()) == (200, 200)
+
+
+def test_two_uploads_at_once_keep_their_own_results():
+    first = [(f.name, f.read_bytes()) for f in DESIGN_FILES]
+    second = [(f.name, f.read_bytes()) for f in ALL_FILES if "blind" in str(f)]
+    alone = [json.loads(call("POST", "/api/parse", *multipart(files))[2]) for files in (first, second)]
+
+    async def together():
+        return await asyncio.gather(*(acall("POST", "/api/parse", *multipart(files)) for files in (first, second)))
+
+    assert [json.loads(r[2]) for r in asyncio.run(together())] == alone
+    assert alone[0]["totals"] != alone[1]["totals"]

@@ -125,6 +125,8 @@ def as_text(value):
         return f"{value:%d/%m/%Y}"
     if isinstance(value, Decimal):
         return f"{value:,.2f}"
+    if isinstance(value, int) and not isinstance(value, bool):
+        return f"{value:,}"   # the spreadsheet's #,##0
     return str(value)
 
 
