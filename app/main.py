@@ -3,6 +3,7 @@
 POST /api/parse   one or more PDFs -> linked records, monthly totals and missing documents (JSON)
 POST /api/review  those records + the bills the user accepted -> the same as /api/parse, worked out again
 POST /api/export  those records (+ optional columns and accepted bills) -> the Excel file, worked out again
+GET  /api/columns the All documents columns, for the column picker
 GET  /            the page for Hannah
 """
 import json
@@ -14,7 +15,7 @@ from fastapi.responses import HTMLResponse, Response
 from starlette.formparsers import MultiPartException, MultiPartParser
 
 from app.checks import check_record
-from app.export import to_excel, to_json
+from app.export import columns_info, preview_row, to_excel, to_json
 from app.linker import link
 from app.parser import empty_record, parse_file
 
@@ -31,6 +32,11 @@ app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 @app.get("/", response_class=HTMLResponse)
 def page():
     return PAGE
+
+
+@app.get("/api/columns")
+def columns():
+    return columns_info()
 
 
 @app.post("/api/parse")
@@ -50,14 +56,14 @@ async def parse(request: Request):
         # A folder upload sends "folder/file.pdf"; keep only the file name.
         name = (upload.filename or "upload.pdf").replace("\\", "/").rsplit("/", 1)[-1]
         records.append(check_record(parse_file(name, await upload.read())))
-    return Response(to_json(link(records)), media_type="application/json")
+    return Response(to_json(with_preview(link(records))), media_type="application/json")
 
 
 @app.post("/api/review")
 async def review(request: Request):
     """The same records with the user's accepted bills: the same answer as /api/parse, worked out again."""
     records, _, approved = await read_records(request)
-    return Response(to_json(relink(records, approved)), media_type="application/json")
+    return Response(to_json(with_preview(relink(records, approved))), media_type="application/json")
 
 
 @app.post("/api/export")
@@ -101,6 +107,11 @@ def relink(records, approved):
         if not any(r["invoiceNumber"] == number and r["approval"]["approved"] for r in result["documents"]):
             raise HTTPException(400, f"Bill {number} can't be added to the total. Only a bill whose page 1 figures "
                                      "add up, and whose only problem is with its charges, VAT or balance, can be accepted.")
+    return result
+
+
+def with_preview(result):
+    result["preview"] = preview_row(result)   # the column picker's "first row"
     return result
 
 

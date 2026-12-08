@@ -230,7 +230,63 @@
           "returnToSewer",
           "readMethod"
         ]
-      }
+      },
+      "groups": [
+        {
+          "name": "Dates and bill details",
+          "fields": [
+            "issueDate",
+            "dueDate",
+            "related",
+            "file"
+          ]
+        },
+        {
+          "name": "Site and account",
+          "fields": [
+            "site",
+            "supplier",
+            "account",
+            "waterSpid",
+            "wastewaterSpid",
+            "meter"
+          ]
+        },
+        {
+          "name": "Usage",
+          "fields": [
+            "usage",
+            "estimated",
+            "returnToSewer"
+          ]
+        },
+        {
+          "name": "Costs",
+          "fields": [
+            "net",
+            "vat",
+            "water",
+            "wastewater",
+            "sundry"
+          ]
+        },
+        {
+          "name": "Balance and payments",
+          "fields": [
+            "previousBalance",
+            "payments",
+            "credits",
+            "broughtForward",
+            "amountToPay"
+          ]
+        },
+        {
+          "name": "Other",
+          "fields": [
+            "readMethod"
+          ]
+        }
+      ]
     },
     {
       "key": "charges",

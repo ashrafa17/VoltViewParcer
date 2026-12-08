@@ -236,3 +236,38 @@ def test_export_shows_the_outcome_of_each_problem():
     months = list(wb["Monthly summary"].iter_rows(values_only=True))
     total = months[0].index("Total (£)")
     assert sum(Decimal(str(m[total])) for m in months[1:] if m[total] is not None) == Decimal("28608.77")
+
+
+# ---------- Phase 7b: column picker ----------
+
+def test_columns_lists_locked_columns_groups_and_presets():
+    status, headers, body = call("GET", "/api/columns")
+    cols = json.loads(body)
+    assert status == 200 and headers["content-type"].startswith("application/json")
+    assert [c["header"] for c in cols["locked"]] == ["Document number", "Type", "Billing period from",
+                                                     "Billing period to", "Review status", "Ledger position", "Total (£)"]
+    assert [g["name"] for g in cols["groups"]] == ["Dates and bill details", "Site and account", "Usage", "Costs",
+                                                   "Balance and payments", "Other"]
+    optional = [c for g in cols["groups"] for c in g["columns"]]
+    assert len(cols["locked"]) + len(optional) == 31
+    assert sum(c["essentials"] for c in optional) == 8      # 7 locked + 8 = Essentials' 15 columns
+    assert sorted(cols["presets"]["Everything"]) == sorted(c["field"] for c in optional)
+    assert cols["default"] == "Essentials"
+
+
+def test_export_adds_locked_columns_back_even_if_the_page_leaves_them_out():
+    _, _, raw = call("POST", "/api/parse", *multipart(design_upload()[:1]))
+    status, _, xlsx = export(json.loads(raw)["documents"], ["file"])
+    assert status == 200
+    assert [c.value for c in load_workbook(BytesIO(xlsx))["All documents"][1]] == [
+        "Document number", "Type", "Billing period from", "Billing period to", "Review status", "Ledger position",
+        "Total (£)", "File name"]
+
+
+def test_parse_gives_a_preview_of_the_first_spreadsheet_row():
+    status, result = parse(design_upload())
+    preview = result["preview"]
+    assert len(preview) == 31
+    assert (preview["number"], preview["periodFrom"], preview["total"], preview["type"]) == \
+        ("20010472001", "01/12/2024", "953.65", "Invoice")
+    assert preview["file"] == "2025-01-01_20010472001.pdf"

@@ -14,7 +14,7 @@
 - Done: Phase 6 (endpoint and page). `app/main.py` has `POST /api/parse`, `POST /api/export` and the page at `GET /`. 139 tests pass.
 - Done: Phase 6b (accept a flagged bill). Hannah can accept a bill whose only problems are with its sums, and undo it. Accepting 20010472011 and 20010472022 gives £30,252.10 confirmed and £0.00 awaiting review. 156 tests pass.
 - Done: Phase 7a (deploy). Live at https://voltview-parser.vercel.app, served from London (lhr1). The 10 design bills give £9,212.63 there.
-- Next: Phase 7b (column picker).
+- Done: Phase 7b (column picker). Hannah picks Essentials, Everything or her own columns for the All documents tab. Locked columns are always included, even if a request leaves them out. The home page uses the new heading font and right-hand side. 160 tests pass, and all 28 bills still give £27,408.24 confirmed, £2,843.86 awaiting review and 6,434 m³.
 - Not started: Phase 8.
 
 ## Output
@@ -54,6 +54,9 @@
 - Phase 6b: `POST /api/review` takes `{"records": [...], "approved": [...]}` and returns the same shape as `/api/parse`. `POST /api/export` takes the same optional `approved` list. Both use the same size limit and record checks.
 - Phase 6b: the Needs review tab has an Outcome column: "Open" or "Accepted by user". The month's note says "N accepted by user at its page 1 total: <the problem>".
 - Phase 7a: the app is live at https://voltview-parser.vercel.app (Vercel project `voltview-parser`).
+- Phase 7b: `GET /api/columns` returns the locked columns, the optional columns in groups (each marked if it is in Essentials), the two presets and the default. The groups live in `mappings/cloudberry.json`, so a new customer's mapping sets its own.
+- Phase 7b: `/api/parse` and `/api/review` also return `preview`: the first row of All documents as text (dates dd/mm/yyyy, money with two decimals), so the picker shows real values without working anything out in the browser.
+- Phase 7b: the page sends `columns: null` when the choice is exactly Essentials, and the list of chosen columns otherwise. The spreadsheet keeps its own column order whatever order they were ticked in.
 
 ## Approach
 
@@ -119,8 +122,12 @@
 - Phase 7a: `Dockerfile` uses `python:3.12-slim`, installs `requirements.txt`, copies only `app/` and `mappings/`, and starts uvicorn on `$PORT`, or 80 if it isn't set, with the access log off.
 - Phase 7a: deployed with Vercel's container runtime (beta), checked against Vercel's docs on 8 December 2026. `vercel.json` sets `"framework": "container"`, because Vercel would otherwise detect a Python/FastAPI project and not use the Dockerfile. It also sets `"regions": ["lhr1"]` (London). The live responses carry `x-vercel-id: lhr1::…`, which confirms the region.
 - Phase 7a: `.dockerignore` and `.vercelignore` leave out `bills/`, `results/`, `.env` files, `.venv/`, `.git/`, `.claude/` and `tests/`, so no customer data or secrets are uploaded or built into the image.
-- Phase 7a: deployed with `npx.cmd vercel deploy --prod` after `vercel link --project voltview-parser`. The folder name has capitals, which Vercel doesn't allow in a project name. The CLI's attempt to connect the GitHub repo failed, so pushes don't deploy automatically: each deploy is run by hand.
+- Phase 7a: deployed with `npx.cmd vercel deploy --prod` after `vercel link --project voltview-parser`. The folder name has capitals, which Vercel doesn't allow in a project name. The CLI's attempt to connect the GitHub repo failed, so pushes don't deploy automatically: each deploy is run by hand. Later, Hannah connected the repo in Vercel, so each push to `main` now deploys.
 - Phase 7a: tested on the live link. The 10 design bills give £9,212.63 and 2,105 m³, with February 2025 at £899.92 and 219 m³. The Excel download adds up to £9,212.63. A 5 MB request is refused by Vercel with 413 before it reaches the app.
+- Phase 7b: the picker follows the Lovable design. It is a native `<dialog>`, so the keyboard, Esc and focus work without extra code. Picking a column moves the choice to Custom; choosing exactly the Essentials columns again moves it back.
+- Phase 7b: the heading font is Newsreader 400 (SIL Open Font Licence), built into the page like Schibsted Grotesk: `newsreader-400-latin.woff2` from Google Fonts, 22,480 bytes. Nothing loads from other sites.
+- Phase 7b: the right-hand side of the home page follows the design: steps 01 to 03, the drop box, the 4 MB note and "Your files are never stored". The simple reading animation is kept. "Try with sample bills" is left out, because no sample bills can ship with the app.
+- Phase 7b: tried on the page with all 28 bills, at desktop and phone width. Essentials shows 15 of 31 columns, Everything 31 of 31. A download with Essentials sent `null`, and a custom one sent 19 columns and returned the spreadsheet.
 
 ## Edge cases
 
@@ -161,6 +168,7 @@
 - Phase 6b: accepting a bill counts its page 1 total because it's the figure the supplier asks to be paid. When page 1 and page 4 differ (011), Hannah decides, and the spreadsheet records that she did.
 - Phase 7a: the container wasn't built locally, because Docker isn't installed on this machine. Vercel built it from the Dockerfile, and the live link was tested instead.
 - Phase 7a: the container runs as root, because port 80 below 1024 may need it on Vercel's runtime. It stores nothing and has no secrets.
+- Phase 7b: the choice of columns isn't remembered between visits, because nothing is stored. Hannah picks again each time, or uses Essentials.
 - Phase 7a: the Vercel CLI wrote `.env.local` with a short-lived Vercel token (`VERCEL_OIDC_TOKEN`) and added `.vercel` and `.env*` to `.gitignore`. `.env*` was replaced by the existing `.env.*` rule, which already covers it.
 
 ## Trade-offs

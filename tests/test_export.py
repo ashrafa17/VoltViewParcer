@@ -182,3 +182,12 @@ def test_json_of_all_ten_reads_back_to_the_same_totals():
     back = json.loads(to_json(link(upload(*ALL))), parse_float=Decimal)
     assert back["totals"]["total"] == Decimal("9212.63")
     assert sum(d["totalAmount"] for d in back["documents"] if d["ledgerPosition"] == "current") == Decimal("9212.63")
+
+
+# ---------- Phase 7b: column picker ----------
+
+def test_column_groups_cover_every_optional_column_once():
+    tab = next(t for t in json.loads(MAPPING.read_text(encoding="utf-8"))["tabs"] if t["key"] == "documents")
+    grouped = [f for g in tab["groups"] for f in g["fields"]]
+    optional = [c["field"] for c in tab["columns"] if c["field"] not in tab["locked"]]
+    assert sorted(grouped) == sorted(optional) and len(grouped) == len(set(grouped))

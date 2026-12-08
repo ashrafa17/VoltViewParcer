@@ -72,9 +72,7 @@ def numbers(value):
 def to_excel(result, columns=None, mapping_path=MAPPING):
     """result is what linker.link returns. columns: field keys for 'All documents' (locked ones are always added)."""
     mapping = json.loads(Path(mapping_path).read_text(encoding="utf-8"))
-    docs = sorted(result["documents"], key=lambda r: (
-        r["chargeStartDate"] or "9999", r["invoiceDate"] or "", TYPE_ORDER.get(r["documentType"], 9),
-        r["invoiceNumber"] or "", r["sourceFile"]))
+    docs = in_order(result["documents"])
     field_names = next(t for t in mapping["tabs"] if t["key"] == "sources")["fieldNames"]
     rows = {
         "monthly": monthly_rows(result),
@@ -91,6 +89,43 @@ def to_excel(result, columns=None, mapping_path=MAPPING):
     out = BytesIO()
     wb.save(out)
     return out.getvalue()
+
+
+def in_order(docs):
+    """All documents' row order: by billing period, so related documents sit together."""
+    return sorted(docs, key=lambda r: (r["chargeStartDate"] or "9999", r["invoiceDate"] or "",
+                                       TYPE_ORDER.get(r["documentType"], 9), r["invoiceNumber"] or "", r["sourceFile"]))
+
+
+def columns_info(mapping_path=MAPPING):
+    """The All documents columns for the page's column picker: locked ones, groups and presets."""
+    tabs = json.loads(Path(mapping_path).read_text(encoding="utf-8"))["tabs"]
+    tab = next(t for t in tabs if t["key"] == "documents")
+    header = {c["field"]: c["header"] for c in tab["columns"]}
+    essentials = set(tab["presets"][tab["defaultPreset"]])
+    return {
+        "locked": [{"field": f, "header": header[f]} for f in tab["locked"]],
+        "groups": [{"name": g["name"], "columns": [{"field": f, "header": header[f], "essentials": f in essentials}
+                                                   for f in g["fields"]]} for g in tab["groups"]],
+        "presets": tab["presets"], "default": tab["defaultPreset"],
+        "order": [c["field"] for c in tab["columns"]],   # the spreadsheet's column order
+    }
+
+
+def preview_row(result):
+    """The first All documents row as text, built by the same code as the spreadsheet."""
+    docs = in_order(result["documents"])
+    return {k: as_text(v) for k, v in document_row(docs[0]).items()} if docs else {}
+
+
+def as_text(value):
+    if value is None:
+        return None
+    if isinstance(value, date):
+        return f"{value:%d/%m/%Y}"
+    if isinstance(value, Decimal):
+        return f"{value:,.2f}"
+    return str(value)
 
 
 def chosen_fields(tab, columns):
