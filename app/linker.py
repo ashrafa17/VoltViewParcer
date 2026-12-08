@@ -104,18 +104,20 @@ def find_duplicates(records):
     by_number = defaultdict(list)
     for rec in records:
         if rec["invoiceNumber"]:
-            by_number[rec["invoiceNumber"]].append(rec)
+            # An AI bill never shares a group with a bill we read ourselves, so it can't knock one out.
+            by_number[("ai", rec["invoiceNumber"]) if by_ai(rec) else rec["invoiceNumber"]].append(rec)
     docs, ambiguous = {}, set()
-    for number, group in by_number.items():
+    for key, group in by_number.items():
         first = group[0]
+        number = first["invoiceNumber"]
         if all(figures(r) == figures(first) for r in group[1:]):
-            docs[number] = first
+            docs[key] = first
             for copy in group[1:]:
                 copy["ledgerPosition"] = "duplicate"
                 add_issue(copy, "duplicate", "note",
                           f"This is another copy of {number} ({first['sourceFile']}). It is counted once.")
         else:
-            ambiguous.add(number)
+            ambiguous.add(key)
             for rec in group:
                 rec["ledgerPosition"] = "unresolved"
                 add_issue(rec, "sameNumberDifferentFigures", "review",
@@ -335,7 +337,7 @@ def monthly_totals(records, missing, alone=False):
                 # Usage that passes every check is left out only because of its unit.
                 reason = f"the unit is {r['consumption']['unit'] or 'not shown'}, not m³" \
                     if counts(r, USAGE_OUT, [r["consumption"]["total"]]) else why(r, USAGE_OUT)
-                notes.append(f"{n} usage left out: {reason}")
+                notes.append(f"{n} {'read by AI, approved by user; ' if by_ai(r) else ''}usage left out: {reason}")
             elif by_ai(r):
                 notes.append(f"{n} read by AI, approved by user")
             elif accepted(r):

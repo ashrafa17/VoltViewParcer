@@ -56,13 +56,16 @@ class AiFailed(Exception):
     """The AI didn't give a usable answer."""
 
 
+MIN_CODE = 12  # the code is the only thing between the public page and the paid key
+
+
 def enabled():
-    return bool(os.environ.get("ANTHROPIC_API_KEY") and os.environ.get("AI_ACCESS_CODE"))
+    return bool(os.environ.get("ANTHROPIC_API_KEY")) and len(os.environ.get("AI_ACCESS_CODE", "")) >= MIN_CODE
 
 
 def code_ok(code):
     expected = os.environ.get("AI_ACCESS_CODE", "")
-    return bool(expected) and hmac.compare_digest(str(code).encode(), expected.encode())
+    return enabled() and hmac.compare_digest(str(code).encode(), expected.encode())
 
 
 def ask(pages):
@@ -151,7 +154,7 @@ def checked(key, found, pages):
                 pass
         return None
     if key == "usage":
-        m = re.fullmatch(r"\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?", value)
+        m = re.fullmatch(r"\d{1,3}(?:,\d{3})+|\d+(?:\.\d{1,3})?", value)
         if not m:
             return None
         number = Decimal(value.replace(",", ""))

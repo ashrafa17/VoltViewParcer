@@ -19,7 +19,7 @@
 - Done: review fixes after Phase 7b. A code review of `app/` found 6 problems. Each server fix got a test that failed first. 173 tests pass, and all 28 bills still give £27,408.24 confirmed, £2,843.86 awaiting review and 6,434 m³. Accepting both flagged bills gives £30,252.10 and £0.00 awaiting review.
 - Done: Phase 8 (optional AI fallback). A bill we don't recognise can be read by AI, only when Hannah clicks "Try reading this with AI" and types the access code. Every value is checked against an exact quote from the bill, and the bill counts in no total until she approves it. 197 tests pass with a fake AI; the real API is never called in tests. The 10 design bills still give £9,212.63 and 2,105 m³, and all 28 still give £27,408.24 confirmed, £2,843.86 awaiting review and 6,434 m³.
 - Approved: Phase 8, and deployed by the push to `main`.
-- Waiting: Hannah adds `ANTHROPIC_API_KEY` and `AI_ACCESS_CODE` to Vercel. Until both are set, the AI feature stays hidden and everything else works as before.
+- Waiting: Hannah adds `ANTHROPIC_API_KEY` and `AI_ACCESS_CODE` to Vercel. Until both are set, the AI feature stays hidden and everything else works as before. `AI_ACCESS_CODE` must be at least 12 characters; a shorter one keeps the feature hidden.
 
 ## Output
 
@@ -216,6 +216,10 @@
 - Phase 8: a bill read by AI isn't in the Awaiting review figure either, because the brief says it counts in no total until approved. It shows only in To check and in the month's Note.
 - Phase 8: the AI reads only net, VAT and total, not water, wastewater and sundry. For a month with an approved AI bill, the water, wastewater and sundry columns add up only the bills that have them.
 - Phase 8: like other records, a record read by AI is sent back by the page, so it could be edited before approval. The server checks its types and the approval rules every time, but it doesn't call the AI again to confirm the values.
-- Phase 8: there is no limit on how many times a wrong access code can be tried. The code only unlocks AI reading of bills Hannah uploads, and Anthropic's own rate limits apply. A lockout would need stored state, which this app doesn't keep.
+- Phase 8: there is no limit on how many times a wrong access code can be tried. The code only unlocks AI reading of bills Hannah uploads, and Anthropic's own rate limits apply. A lockout would need stored state, which this app doesn't keep. Instead, the code must be at least 12 characters, so guessing it isn't practical.
 - Phase 8: the page was tried with a fake AI answer, because no real key is set yet. The real API call hasn't been tried; it will be once the keys are in Vercel.
 - Future work, not built: learning templates from repeated new layouts, a database, logins and stored history. Each would mean storing Hannah's data, which this app avoids.
+- Review fixes after Phase 8: a bill read by AI is only matched as a duplicate against other AI bills. An AI bill with the same number as a bill we read ourselves can't knock that bill out of the totals.
+- Review fixes after Phase 8: usage read by AI may have at most 3 decimal places; anything longer is left empty instead of crashing the request.
+- Review fixes after Phase 8: the page keeps the uploaded files in the same order as the records, not by name, so two bills with the same file name from different folders each open (and go to the AI as) their own PDF.
+- Review fixes after Phase 8: an approved AI bill whose usage is in another unit says both that it was approved and why its usage is left out.

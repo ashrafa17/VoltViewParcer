@@ -393,7 +393,7 @@ table > tbody > tr.docs > td[colspan] { background: var(--wash); padding: 8px 22
 const LIMIT = 4000000;   // bytes, the same limit the server uses for the files
 let records = null;
 let approved = [];          // bill numbers she has accepted; kept in this page only
-let originals = new Map();  // the PDFs she added, so "Open the bill" works without storing them
+let originals = [];  // the PDFs she added, in the same order as records (two files can share a name), so "Open the bill" works without storing them
 let preview = {};           // the first All documents row, from the server, for the column picker
 let aiOn = false;           // the server offers AI reading (Phase 8) only when its keys are set
 
@@ -445,7 +445,7 @@ async function send(fileList) {
     const data = await response.json();
     if (!response.ok) { problem(typeof data.detail === "string" ? data.detail : "We couldn't read those files. Try again."); return; }
     approved = [];
-    originals = new Map(files.map(f => [f.name, f]));
+    originals = files;
     show(data);
   } catch (e) {
     problem("The connection dropped before we finished. Check your internet and add the bills again.");
@@ -515,7 +515,7 @@ function comparison(r) {
 }
 
 function openBill(r) {
-  const file = originals.get(r.sourceFile);
+  const file = originals[records.indexOf(r)];
   if (!file) return null;
   const button = el("button", "Open the bill", "btn plain");
   button.type = "button";
@@ -582,7 +582,7 @@ async function readWithAi(r, input, button, box) {
   try {
     const form = new FormData();
     form.append("code", input.value);
-    form.append("file", originals.get(r.sourceFile), r.sourceFile);
+    form.append("file", originals[records.indexOf(r)], r.sourceFile);
     const response = await fetch("/api/ai-read", { method: "POST", body: form });
     const read = await response.json();
     if (!response.ok) { fail(typeof read.detail === "string" ? read.detail : "The AI couldn't read this bill. Please check it by hand."); return; }
@@ -697,7 +697,7 @@ function drawTodo(todo, extras, months) {
                                      : "If you leave it, the spreadsheet shows this amount as awaiting review."));
     if (byAi && !can) row.append(el("p", "This bill can't be approved. It needs the supplier, document number, type, billing period, net, VAT and total, with net + VAT equal to the total."));
     if (row.childNodes.length) body.append(row);
-    if (aiOn && r.readMethod === "text_layer" && issues.some(i => i.type === "unknownLayout") && originals.has(r.sourceFile)) body.append(aiPanel(r, body));
+    if (aiOn && r.readMethod === "text_layer" && issues.some(i => i.type === "unknownLayout") && originals[records.indexOf(r)]) body.append(aiPanel(r, body));
     item.append(side, body);
     return item;
   }), ...extras.map(text => {
@@ -854,7 +854,7 @@ $("pk-reset").addEventListener("click", () => { extra = new Set(columns.presets[
 $("pk-download").addEventListener("click", () => { $("picker").close(); download(); });
 $("choose").addEventListener("click", () => { syncPicker(); $("picker").showModal(); });
 $("again").addEventListener("click", () => {
-  records = null; approved = []; originals = new Map(); $("results").hidden = true; $("start").hidden = false; problem(""); window.scrollTo(0, 0); $("folder").focus();
+  records = null; approved = []; originals = []; $("results").hidden = true; $("start").hidden = false; problem(""); window.scrollTo(0, 0); $("folder").focus();
 });
 $("files").addEventListener("change", e => send(e.target.files));
 $("folder").addEventListener("change", e => send(e.target.files));

@@ -371,20 +371,20 @@ def ai_form(name, data, code):
 @pytest.fixture
 def ai_on(monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
-    monkeypatch.setenv("AI_ACCESS_CODE", "open-sesame")
+    monkeypatch.setenv("AI_ACCESS_CODE", "open-sesame-123")
     calls = []
     monkeypatch.setattr(ai, "ask", lambda pages: calls.append(pages) or json.loads(json.dumps(ANSWER)))
     return calls
 
 
-def ai_read(path, code="open-sesame"):
+def ai_read(path, code="open-sesame-123"):
     status, _, body = call("POST", "/api/ai-read", *ai_form(path.name, path.read_bytes(), code))
     return status, json.loads(body, parse_float=Decimal)
 
 
 def test_without_the_key_or_code_the_ai_feature_is_hidden(tmp_path, monkeypatch):
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
-    monkeypatch.setenv("AI_ACCESS_CODE", "open-sesame")
+    monkeypatch.setenv("AI_ACCESS_CODE", "open-sesame-123")
     assert parse(design_upload()[:1])[1]["ai"] is False
     assert ai_read(bill_pdf(tmp_path))[0] == 404
 

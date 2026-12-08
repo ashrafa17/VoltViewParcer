@@ -108,11 +108,11 @@ def test_more_than_ten_pages_is_refused(tmp_path, monkeypatch):
 
 def test_the_feature_needs_both_the_key_and_the_access_code(monkeypatch):
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
-    monkeypatch.setenv("AI_ACCESS_CODE", "open-sesame")
+    monkeypatch.setenv("AI_ACCESS_CODE", "open-sesame-123")
     assert not ai.enabled()
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
     assert ai.enabled()
-    assert ai.code_ok("open-sesame") and not ai.code_ok("wrong") and not ai.code_ok("")
+    assert ai.code_ok("open-sesame-123") and not ai.code_ok("wrong") and not ai.code_ok("")
 
 
 # ---------- Approval, totals and the spreadsheet ----------
@@ -192,3 +192,40 @@ def test_the_spreadsheet_says_whether_an_ai_bill_was_approved(tmp_path, monkeypa
         ws = load_workbook(BytesIO(to_excel(link([copy.deepcopy(rec)], approved), ["readMethod"])))["All documents"]
         header = [c.value for c in ws[1]]
         assert ws[2][header.index("Read method")].value == label
+
+
+# ---------- Review fixes after Phase 8 ----------
+
+def test_an_ai_bill_with_the_same_number_as_a_real_bill_never_knocks_the_real_one_out(tmp_path, monkeypatch):
+    real = check_record(parse_file(sorted(DESIGN.glob("*.pdf"))[0]))
+    lines = ["Acme Water Ltd", f"Invoice {real['invoiceNumber']}"] + LINES[2:]
+    answer = dict(ANSWER, documentType=found("invoice", f"Invoice {real['invoiceNumber']}"),
+                  documentNumber=found(real["invoiceNumber"], f"Invoice {real['invoiceNumber']}"))
+    result = link([real, ai_record(tmp_path, monkeypatch, answer, lines)])
+    assert [d["ledgerPosition"] for d in result["documents"]] == ["current", "current"]
+    assert result["totals"]["total"] == real["totalAmount"]
+
+
+def test_usage_with_more_than_three_decimals_is_left_empty(tmp_path, monkeypatch):
+    lines = LINES[:5] + ["Water used 12.123456789012345678 m3"] + LINES[6:]
+    answer = dict(ANSWER, usage=found("12.123456789012345678", "Water used 12.123456789012345678 m3"),
+                  unit=found("m3", "Water used 12.123456789012345678 m3"))
+    assert read(tmp_path, monkeypatch, answer, lines)["consumption"]["total"] is None
+    lines = LINES[:5] + ["Water used 12.125 m3"] + LINES[6:]
+    answer = dict(ANSWER, usage=found("12.125", "Water used 12.125 m3"), unit=found("m3", "Water used 12.125 m3"))
+    assert read(tmp_path, monkeypatch, answer, lines)["consumption"]["total"] == Decimal("12.125")
+
+
+def test_a_short_access_code_keeps_the_feature_hidden(monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+    monkeypatch.setenv("AI_ACCESS_CODE", "hannah")
+    assert not ai.enabled() and not ai.code_ok("hannah")
+    monkeypatch.setenv("AI_ACCESS_CODE", "twelve-chars")
+    assert ai.enabled() and ai.code_ok("twelve-chars")
+
+
+def test_an_approved_ai_bill_with_usage_in_another_unit_still_says_it_was_approved(tmp_path, monkeypatch):
+    lines = LINES[:5] + ["Water used 12 kl"] + LINES[6:]
+    answer = dict(ANSWER, usage=found("12", "Water used 12 kl"), unit=found("kl", "Water used 12 kl"))
+    note = link([ai_record(tmp_path, monkeypatch, answer, lines)], ["INV-1001"])["months"][0]["note"]
+    assert "read by AI, approved by user" in note and "usage left out: the unit is kl, not m³" in note
