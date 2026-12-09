@@ -1,4 +1,4 @@
-"""Phase 4b: the Excel file, tested by reopening it in code."""
+"""The Excel file, tested by reopening it in code."""
 import json
 from datetime import datetime
 from decimal import Decimal
@@ -184,7 +184,7 @@ def test_json_of_all_ten_reads_back_to_the_same_totals():
     assert sum(d["totalAmount"] for d in back["documents"] if d["ledgerPosition"] == "current") == Decimal("9212.63")
 
 
-# ---------- Phase 7b: column picker ----------
+# ---------- column picker ----------
 
 def test_column_groups_cover_every_optional_column_once():
     tab = next(t for t in json.loads(MAPPING.read_text(encoding="utf-8"))["tabs"] if t["key"] == "documents")

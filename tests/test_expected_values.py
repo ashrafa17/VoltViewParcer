@@ -1,4 +1,4 @@
-"""The expected-values table from claude_code_prompt.md, one test per bill.
+"""The expected values for the 10 sample bills, one test per bill.
 
 Never change a value here to make a test pass.
 """
@@ -72,10 +72,10 @@ def test_bill_matches_expected_values(number):
 
 
 def test_table_adds_up_to_stated_totals():
-    """Guards the table itself: all 10 rows add up to £9,212.63 and 2,105 m³ as the brief says.
+    """Guards the table itself: all 10 rows add up to the expected £9,212.63 and 2,105 m³.
 
     This adds every row, which matches only because the credit note cancels 003 exactly.
-    The real totals test (counting only current documents) comes with the linker in Phase 4.
+    The real totals test (counting only current documents) is in test_linker.py.
     """
     assert sum(Decimal(v[8]) for v in EXPECTED.values()) == Decimal("9212.63")
     assert sum(v[5] for v in EXPECTED.values()) == 2105

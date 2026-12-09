@@ -76,7 +76,7 @@ def parse_file(path, data=None):
     try:
         for page in pages:
             if not page["full"].strip():
-                rec["readMethod"] = None   # not all of it came from the text layer; OCR is Phase 8
+                rec["readMethod"] = None   # not all of it came from the text layer; scans aren't read (no OCR)
                 add_issue(rec, "scan", "review",
                           f"Page {page['number']} has no text. It may be a scanned image, so it could not be read.")
 
@@ -413,7 +413,7 @@ def empty_record(source_file):
     return {
         "schemaVersion": "1.0", "sourceFile": source_file, "readMethod": "text_layer",
         "layout": "unicorn_water_v1", "documentType": "unknown", "reviewStatus": None,
-        "ledgerPosition": None,  # set by the linker in Phase 4
+        "ledgerPosition": None,  # set by the linker
         "supplierName": None, "customerName": None, "supplierAccountNumber": None, "siteAddress": None,
         "invoiceNumber": None, "invoiceDate": None, "dueDate": None,
         "chargeStartDate": None, "chargeEndDate": None, "currency": "GBP",
@@ -422,7 +422,7 @@ def empty_record(source_file):
         "previousBalance": None, "paymentsReceived": None, "creditsAndRebills": None,
         "balanceBroughtForward": None, "amountToPay": None,
         "consumption": {"total": None, "unit": "m3", "hasEstimate": None},
-        "relatedDocuments": [],  # set by the linker in Phase 4
+        "relatedDocuments": [],  # set by the linker
         "supplyPoints": [], "meterReadings": [], "charges": [], "statementLines": [],
         "issues": [], "evidence": {},
     }

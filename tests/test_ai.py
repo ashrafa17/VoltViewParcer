@@ -1,4 +1,4 @@
-"""Phase 8: the AI fallback, with a fake AI answer. The real API is never called in tests."""
+"""The AI fallback, with a fake AI answer. The real API is never called in tests."""
 import copy
 from decimal import Decimal
 from pathlib import Path
@@ -194,7 +194,7 @@ def test_the_spreadsheet_says_whether_an_ai_bill_was_approved(tmp_path, monkeypa
         assert ws[2][header.index("Read method")].value == label
 
 
-# ---------- Review fixes after Phase 8 ----------
+# ---------- AI number clashes, long decimals, short codes and notes ----------
 
 def test_an_ai_bill_with_the_same_number_as_a_real_bill_never_knocks_the_real_one_out(tmp_path, monkeypatch):
     real = check_record(parse_file(sorted(DESIGN.glob("*.pdf"))[0]))

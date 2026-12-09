@@ -1,4 +1,4 @@
-"""Phase 8: read a bill we don't recognise with AI, only when the user asks.
+"""Optional AI fallback: read a bill we don't recognise with AI, only when the user asks.
 
 The AI's answer is never trusted on its own: every value must come with the page it is on and an exact quote,
 and the code checks that the quote is on that page and contains the value. If not, the value is left empty.

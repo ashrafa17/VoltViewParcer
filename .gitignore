@@ -56,3 +56,6 @@ results/*.xlsx
 
 # Vercel CLI link for this folder
 .vercel/
+
+# Personal write-up notes: not part of the app
+notes/

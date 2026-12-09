@@ -2,7 +2,7 @@
 
 link(records) takes parsed and checked records, sets each one's ledgerPosition, adds linking
 issues, and returns the monthly totals and the documents named but not uploaded.
-Running it again on its own output gives the same answer (the server recalculates in Phase 6).
+Running it again on its own output gives the same answer (the server recalculates on every review and export).
 """
 from collections import defaultdict
 from datetime import date, timedelta
@@ -14,12 +14,12 @@ INVOICES = ("invoice", "replacement_invoice")
 COUNTED = ("current", "adjustment")
 # A problem with a bill's amounts, sign, pages, layout, number or billing period leaves its money out of the
 # totals: it is shown as awaiting review instead. ("missingValue" covers a missing number or period.)
-# A bill read by AI (Phase 8) is held back until the user approves it. Approving it lifts these, and only these.
+# A bill read by AI is held back until the user approves it. Approving it lifts these, and only these.
 AI_ISSUES = {"readByAi", "aiValueNotFound", "aiCreditNote"}
 MONEY_OUT = {"pages", "missingValue", "missingAmount", "money", "vat", "sign", "balance", "period",
              "unknownLayout", "unreadableFile", "scan", "checkFailed"} | AI_ISSUES
 # Usage is counted when the meter reading checks pass, even if the money is awaiting review.
-# The only problems a user may accept a bill over (Phase 6b). It then counts at its page 1 amounts.
+# The only problems a user may accept a bill over. It then counts at its page 1 amounts.
 ACCEPTABLE = {"money", "vat", "balance"}
 USAGE_OUT = {"pages", "missingValue", "reads", "period", "unknownLayout", "unreadableFile", "scan", "checkFailed"} | AI_ISSUES
 # Issues the linker adds. They are removed before linking again.

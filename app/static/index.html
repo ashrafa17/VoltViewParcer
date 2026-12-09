@@ -395,7 +395,7 @@ let records = null;
 let approved = [];          // bill numbers she has accepted; kept in this page only
 let originals = [];  // the PDFs she added, in the same order as records (two files can share a name), so "Open the bill" works without storing them
 let preview = {};           // the first All documents row, from the server, for the column picker
-let aiOn = false;           // the server offers AI reading (Phase 8) only when its keys are set
+let aiOn = false;           // the server offers AI reading only when its keys are set
 
 const $ = id => document.getElementById(id);
 const say = text => { $("status").textContent = text; };

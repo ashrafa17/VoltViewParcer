@@ -1,4 +1,4 @@
-"""Phase 4a: linking documents and monthly totals, for the uploads listed in the brief."""
+"""Linking documents and monthly totals, for different mixes of the 10 sample bills."""
 import copy
 from decimal import Decimal
 from functools import cache
@@ -227,7 +227,7 @@ def test_partial_credit_with_replacement_counts_only_the_replacement():
 
 @pytest.mark.parametrize("field", ["totalAmount", "netAmount", "waterAmount", "consumption"])
 def test_empty_value_without_a_flag_is_left_out_not_a_crash(field):
-    """Records sent back to the server (Phase 6) may have been edited, so a missing value may carry no flag."""
+    """Records sent back to the server by the page may have been edited, so a missing value may carry no flag."""
     good, edited = upload("20010472001", "20010472002")
     if field == "consumption":
         edited["consumption"]["total"] = None
@@ -235,14 +235,14 @@ def test_empty_value_without_a_flag_is_left_out_not_a_crash(field):
         edited[field] = None
     result = link([good, edited])
     if field == "consumption":
-        # Phase 5: missing usage leaves only the usage out; the money still counts.
+        # Missing usage leaves only the usage out; the money still counts.
         assert result["totals"]["total"] == Decimal("1960.34") and result["totals"]["usage"] == 232
     else:
         assert result["totals"]["total"] == Decimal("953.65")
     assert month(result, "January 2025")["state"] == "Provisional"
 
 
-# ---------- what leaves a bill out (Phase 5 fixes) ----------
+# ---------- what leaves a bill out ----------
 
 def checked_without(number, field):
     """Parse a design bill, blank one value as if the PDF hadn't given it, then run the real checks."""
@@ -305,7 +305,7 @@ def test_month_with_some_confirmed_and_some_awaiting_shows_both():
     assert (dec["total"], dec["awaitingReview"]) == (Decimal("953.65"), Decimal("1006.69"))
 
 
-# ---------- before Phase 6 ----------
+# ---------- Provisional months and single uploads ----------
 
 def test_month_is_provisional_when_a_counted_bill_needs_review():
     first, second = upload("20010472001", "20010472002")
@@ -324,7 +324,7 @@ def test_single_upload_is_provisional_and_not_checked_against_others():
         (Decimal("953.65"), "Provisional", "Not checked against other documents.")
 
 
-# ---------- Phase 6b: which bills can be accepted ----------
+# ---------- which bills can be accepted ----------
 
 def approval(rec):
     return rec["approval"]

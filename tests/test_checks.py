@@ -1,4 +1,4 @@
-"""Phase 3: checks on one document, tested with broken copies of real bills.
+"""Checks on one document, tested with broken copies of real bills.
 
 Text changes are made to the text pdfplumber reads from a real bill (the same as if the PDF said it).
 Page changes (remove, shuffle) are made to real PDF files with pypdfium2, which pdfplumber already installs.

@@ -1,227 +1,78 @@
 # Decisions
 
-## Progress
-
-- Done: Phase 1 (setup). The libraries are installed, the expected-values table is turned into tests, and the 10 bill tests fail as planned because the parser is a stub.
-- Done: Phase 2 (read the bills). `app/parser.py` reads all 10 design bills; all 10 match the expected-values table. 23 tests pass.
-- Done: Phase 3 (check each bill). `app/checks.py` runs every check in the brief. All 10 design bills pass except 003 and its credit note, which go to review for the odd estimate. Every broken copy is flagged or rejected. 47 tests pass.
-- Done: Phase 4a (linking). `app/linker.py` links documents and makes monthly totals. All 10 together come to £9,212.63 and 2,105 m³, and February is one row of £899.92. All nine uploads in the brief behave as described. 64 tests pass.
-- Done: Phase 4b (Excel). `app/export.py` and `mappings/cloudberry.json` write the six tabs. Reopened in code, the Monthly summary adds up to £9,212.63, February is one row of £899.92, and All documents shows the three February rows together. 78 tests pass.
-- Done: review fixes after Phase 4b. A code review found 7 problems. Each one got a test that failed first, then a fix. 99 tests pass, and the 10 bills still give £9,212.63 and 2,105 m³, with February at £899.92 and 219 m³.
-- Done: Amendments added to `claude_code_prompt.md`. Section B is fully tested now, with two more tests (a missing amount is never a match; a partial credit plus a replacement counts only the replacement), and the linker has a guard for missing values. 106 tests pass.
-- Done: Phase 5 (blind run). The first run on the 18 unseen bills is saved in `results/blind_first_run.json` (committed before any PDF was opened or code changed). Score: 177 of 179 fields correct, 0 silent errors. After five fixes, all 179 are correct and only the two bills with genuine supplier errors need review. 124 tests pass.
-- Done before Phase 6: a month is Provisional if a counted bill needs review, or if only one document is uploaded. Money is written to JSON as exact numbers, and `results/cloudberry_all_bills.json` holds all 28 records. Phase 9 (scans) is future work. 129 tests pass.
-- Done: Phase 6 (endpoint and page). `app/main.py` has `POST /api/parse`, `POST /api/export` and the page at `GET /`. 139 tests pass.
-- Done: Phase 6b (accept a flagged bill). Hannah can accept a bill whose only problems are with its sums, and undo it. Accepting 20010472011 and 20010472022 gives £30,252.10 confirmed and £0.00 awaiting review. 156 tests pass.
-- Done: Phase 7a (deploy). Live at https://voltview-parser.vercel.app, served from London (lhr1). The 10 design bills give £9,212.63 there.
-- Done: Phase 7b (column picker). Hannah picks Essentials, Everything or her own columns for the All documents tab. Locked columns are always included, even if a request leaves them out. The home page uses the new heading font and right-hand side. 160 tests pass, and all 28 bills still give £27,408.24 confirmed, £2,843.86 awaiting review and 6,434 m³.
-- Approved: Phase 7b, and deployed by the push to `main`.
-- Done: review fixes after Phase 7b. A code review of `app/` found 6 problems. Each server fix got a test that failed first. 173 tests pass, and all 28 bills still give £27,408.24 confirmed, £2,843.86 awaiting review and 6,434 m³. Accepting both flagged bills gives £30,252.10 and £0.00 awaiting review.
-- Done: Phase 8 (optional AI fallback). A bill we don't recognise can be read by AI, only when Hannah clicks "Try reading this with AI" and types the access code. Every value is checked against an exact quote from the bill, and the bill counts in no total until she approves it. 197 tests pass with a fake AI; the real API is never called in tests. The 10 design bills still give £9,212.63 and 2,105 m³, and all 28 still give £27,408.24 confirmed, £2,843.86 awaiting review and 6,434 m³.
-- Approved: Phase 8, and deployed by the push to `main`.
-- Switched off for this submission: the AI fallback. `ANTHROPIC_API_KEY` and `AI_ACCESS_CODE` are not set on Vercel, so the feature is hidden and everything else works as before. To switch it on, set both; `AI_ACCESS_CODE` must be at least 12 characters, or the feature stays hidden.
-- Done: final tidy-up. Added `README.md`. Regenerated `results/cloudberry_all_bills.json` and `.xlsx` from all 28 bills with no bills accepted: £27,408.24 confirmed, £2,843.86 awaiting review and 6,434 m³. The page mentions the outside AI company only when the AI feature is switched on; otherwise it just says "We don't store your files."
-
 ## Output
 
-- Phase 1: the tests compare money as `Decimal(str(value))`, so the record can hold money as Decimal or as a JSON number and the test still compares it exactly to the penny.
-- Phase 1: the meter reads in the expected-values table (for example `14857E 15029V 15076V`) are checked as the opening read of the first read period followed by the closing read of each period. V means `actual` and E means `estimated`, the same as in `example_record.json`.
-- Phase 2: money is held as `Decimal` in the record, with a minus sign for "CR". Turning it into JSON numbers is left to the endpoint (Phase 6).
-- Phase 2: each evidence entry has `page`, `text` (the exact source line, whitespace joined into single spaces) and `value`. `value` is extra to `example_record.json`, and the Sources tab in Phase 4b needs it.
-- Phase 2: the page 4 bill totals (net, VAT, gross) are kept in evidence as `page4NetAmount`, `page4VatAmount` and `page4TotalAmount`, so Phase 3 can compare them with page 1.
-- Phase 2: `ledgerPosition` is `null` and `relatedDocuments` is empty until the linker (Phase 4) fills them. The `estimatedRead` note in the example comes from the checks (Phase 3).
-- Phase 2: `consumption.total` comes from the "Chargeable Water Consumption" column of "Your meter information". The per-read figures are kept separately, so Phase 3 can check that they add up.
-- Phase 3: `check_record(rec)` adds issues to the record and sets `reviewStatus` again. Every failed check is a `review` issue; an estimated read is a `note`. Issue types are grouped so Phase 4 can leave failed documents out of totals: `pages`, `missingValue`, `money`, `vat`, `sign`, `balance`, `period`, `reads`, `oddEstimate`, plus `unknownLayout` and `unreadableFile` from the parser.
-- Phase 3: each failed sum says what we expected and what the bill shows, in pounds (for example "We expected £953.65, but the bill shows £963.65."). `expected` and `actual` are stored as text.
-- Phase 3: the parser now also keeps each page's footer and "Page N of M" marker, and the page 4 billing period, in `evidence` (`footerPageN`, `pageMarkerPageN`, `page4ChargePeriod`), because the page checks need them.
-- Phase 3: with the checks, 004 now matches `example_record.json` on `reviewStatus` (`ok_with_notes`) and has the estimated-read note.
-- Phase 4a: `link(records)` returns `documents` (the records, with `ledgerPosition` and `relatedDocuments[].inBatch` filled in), `months`, `totals` (`total`, `usage`), `missingDocuments` (number, which documents name it, and its month if known) and `messages` (for things that make the totals possibly incomplete).
-- Phase 4a: each month row has `month` (e.g. "February 2025"), `periodStart`, `usage`, `water`, `wastewater`, `sundry`, `net`, `vat`, `total`, `documents`, `state` (Final or Provisional) and `note`. `documents` lists every document in that period, including cancelled ones, so Hannah sees why February has three.
-- Phase 4a: `relatedDocuments` entries now also carry `page` and `text` (the source wording). The parser writes them, with `inBatch: null`; the linker fills `inBatch`. Relations: `cancels` and `replaced_by` (credit note), `replaces` and `related_credit_note` (replacement, matching the example), and `on_statement` (a document named on a page 3 statement line).
-- Phase 4b: `to_excel(result, columns=None)` takes what `link` returns and gives back the .xlsx file as bytes, ready for the endpoint in Phase 6. `columns` is a list of field keys for All documents. Leaving it out gives Essentials (15 columns); Everything is all 31.
-- Phase 4b: Needs review lists every `review` or `reject` issue, plus one row for each document that is named but not uploaded, saying its month or that the totals may be incomplete. Notes, such as estimated reads, are not listed there.
-- Phase 4b: Sources lists every evidence entry: labelled values, page 4 totals, the page 4 period, and each page's footer and page number. Charge and read lines have their source text in their own tabs.
-- Phase 4b: the Monthly summary's Documents column lists every document in that billing period, including cancelled ones. February shows "20010472003, 20010472004, 30000158001" with the note "20010472003 cancelled out; 30000158001 cancelled out".
-- Phase 4b: the file for the 10 design bills is saved at `results/design_10_bills.xlsx`.
-- Review fixes: a rejected file has `layout: null`. Before, it still said `unicorn_water_v1`.
-- Review fixes: a document with a page that has no text has `readMethod: null`, because not all of it was read from the text layer. Phase 9 (future work) would set `ocr` when it reads the scan.
-- Phase 5: the totals now hold `awaitingReview` beside `total` and `usage`: the page 1 total of bills we'd count but whose money needs review first. Each month row has `awaitingReview` too.
-- Phase 5: a month's money is `null` (a blank cell in Excel), never 0, when no bill in it is confirmed. Usage is `null` the same way. A month with both shows the confirmed amounts and the awaiting amount separately.
-- Phase 5: the Monthly summary has a new column, "Awaiting review (£)", after Total (£).
-- Phase 5: month notes say what's wrong in the bill's own terms, for example "20010472011 awaiting review: The total before VAT doesn't match between pages: page 1 says £1,200.53 but page 4 says £1,213.03. (and 1 more problem)". Before, they said "left out: it failed a check".
-- Phase 5: results for the second run. 10 design bills: £9,212.63 confirmed and 2,105 m³. 18 blind bills: £18,195.61 confirmed, £2,843.86 awaiting review and 4,329 m³. All 28: £27,408.24 confirmed, £2,843.86 awaiting review and 6,434 m³. Saved as `results/cloudberry_all_bills.xlsx`.
-- Before Phase 6: `to_json` in `export.py` writes the result as JSON with money as plain numbers (for example 1152.89). Each amount is checked to read back as exactly the same Decimal, or it is refused with an error. Read it back with `json.loads(text, parse_float=Decimal)`.
-- Before Phase 6: `results/cloudberry_all_bills.json` holds the full record for all 28 documents, with links, monthly totals and missing documents. It is an example output for each one.
-- Phase 6: `POST /api/parse` takes one or more files in the form field `files` and returns JSON: `documents` (the linked records), `months`, `totals` (`total`, `awaitingReview`, `usage`), `missingDocuments` and `messages`. Money is a JSON number.
-- Phase 6: `POST /api/export` takes JSON `{"records": [...], "columns": [...] or null}` and returns `water-bills.xlsx`. `null` columns gives Essentials.
-- Phase 6: errors come back as `{"detail": "..."}` in plain words: 400 for no files or unreadable records, 413 for an upload over the limit.
-- Phase 6b: every document has `approval`: `{"allowed": true/false, "approved": true/false}`. `link(records, approved)` works it out every time from the records and the list of accepted bill numbers. Any `approval` sent in with a record is replaced.
-- Phase 6b: `POST /api/review` takes `{"records": [...], "approved": [...]}` and returns the same shape as `/api/parse`. `POST /api/export` takes the same optional `approved` list. Both use the same size limit and record checks.
-- Phase 6b: the Needs review tab has an Outcome column: "Open" or "Accepted by user". The month's note says "N accepted by user at its page 1 total: <the problem>".
-- Phase 7a: the app is live at https://voltview-parser.vercel.app (Vercel project `voltview-parser`).
-- Phase 7b: `GET /api/columns` returns the locked columns, the optional columns in groups (each marked if it is in Essentials), the two presets and the default. The groups live in `mappings/cloudberry.json`, so a new customer's mapping sets its own.
-- Phase 7b: `/api/parse` and `/api/review` also return `preview`: the first row of All documents as text (dates dd/mm/yyyy, money with two decimals), so the picker shows real values without working anything out in the browser.
-- After Phase 7b: records sent back to `/api/review` and `/api/export` are checked in one place (`worked_out` in `app/main.py`). Dates must be real dates or empty, money a number or empty, and lists and objects the right kind. Any record the app can't handle, at that check or later while linking, previewing or writing the spreadsheet, gets a 400 with "The records couldn't be read. Please read the bills again." Python's own error text is never shown. Empty values are still accepted, so a credit note without a due date and an unrecognised bill still work.
-- After Phase 7b: an unknown column is checked before any work is done, and keeps its own message, "Unknown columns: …".
-- After Phase 7b: reading, checking and linking the PDFs, and making the spreadsheet, run in FastAPI's thread pool, so one upload doesn't hold up other requests. Each request works only on its own files, still in memory. A test sends two different sets of bills at once and checks each gets the same answer as when sent alone.
-- Phase 7b: the page sends `columns: null` when the choice is exactly Essentials, and the list of chosen columns otherwise. The spreadsheet keeps its own column order whatever order they were ticked in.
-
-- Phase 8: `POST /api/ai-read` takes one PDF (form field `file`) and the access code (form field `code`), and returns one record with `readMethod: "ai"` and `reviewStatus: "needs_review"`. `/api/parse` and `/api/review` also return `ai: true/false`, so the page knows whether to offer it.
-- Phase 8: each value read by AI is in `evidence` with its page and the exact quote, so Hannah sees it beside the words it came from. The Sources tab of the spreadsheet lists them too.
-- Phase 8: the All documents tab's Read method column says "Read by AI, approved by user" or "Read by AI, not approved". The month's Note says "read by AI, approved by user" or "read by AI, not approved: not counted".
-- Phase 8: the privacy wording on both screens is now "We don't store your files. They are only sent to an outside AI company if you choose to use AI on a bill." Beside the button: "This sends the bill's text to Anthropic, an outside AI company."
+- **Money is `Decimal`, written to JSON as plain numbers.** Each amount must read back exactly, or it is refused, so totals are exact to the penny.
+- **Totals have three figures: `total` (confirmed), `awaitingReview` and `usage`.** Awaiting review is the page 1 total of bills that would count but whose money needs checking first. Unconfirmed money is visible without being added in.
+- **A month's money is blank, never 0, when nothing in it is confirmed.** A 0 would look like a real figure.
+- **A month is Provisional** if a counted bill needs review, if a document is left out, unresolved or missing, or if only one document was uploaded ("Not checked against other documents."). Otherwise it is Final.
+- **Month notes name the problem in the bill's own terms**, for example "page 1 says £1,200.53 but page 4 says £1,213.03". The user can check it against the PDF.
+- **Every value keeps the page and exact line it came from** (`evidence`, and the Sources tab), so each figure can be traced to the bill.
+- **No total row on the Monthly summary.** Anyone adding up the column would count it twice.
+- **Spreadsheet text cells are forced to text**, so PDF text starting with `=` can't become a formula. Document, account and meter numbers stay text, so long numbers survive.
 
 ## Approach
 
-- Phase 1: Python 3.12.7 in a virtual environment (`.venv`). The libraries are pinned in `requirements.txt`: pdfplumber, openpyxl, fastapi, python-multipart, uvicorn and pytest. No Node or npm packages, because the stack is Python only.
-- Phase 1: commands call `.venv\Scripts\python.exe` directly instead of activating the environment. Activation runs a PowerShell script, which this machine's execution policy blocks, and the policy was not changed.
-- Phase 1: `app/parser.py` is a stub with `parse_file(path)`, so the tests are collected and each one fails on its own, instead of the whole run stopping on an import error.
-- Phase 1: there is one test per bill (10), and each test checks every column of the table plus the facts shared by all 10 bills: VAT 0.00, net = total, account 7042861 and meter 980764231.
-- Phase 2: the document type comes from the page 1 header line (`Bill number N` or `Credit note N`). A bill is a replacement only if page 3 has the exact line "This document is an adjustment to your account, not a payment." No keyword search over the whole document.
-- Phase 2: the layout counts as Unicorn Water only if the first line of page 1 (left) is `UNICORN WATER`, every page has the footer `Account N | Bill/Credit note N`, and a page has the line `Your meter information`.
-- Phase 2: every label value goes through one helper. It collects all matches; if they differ it records a `conflict` issue and leaves the value empty. A match it cannot convert (for example a bad date) gives an `unreadableValue` issue and stays empty.
-- Phase 2: page 4 is read line by line in sections (meter information, readings, charges, totals). In those sections any line that contains a digit and isn't a known row or column heading raises an `unrecognisedLine` issue.
-- Phase 2: a charge name containing "Sewerage" is wastewater and one containing "Water" is water. Any other name is kept, with its amounts, and raises an `unknownChargeType` issue.
-- Phase 2: `parse_file` never raises for a bad file. It returns a `rejected` record with a plain message, so a batch carries on past it.
-- Phase 3: each charge line is checked as rate × units rounded half-up to the penny = line net, then net + VAT = line total, then VAT = net × rate for its code (Z 0%, S 20%) within 1p. An unknown VAT code goes to review.
-- Phase 3: added beyond the brief, because they are cheap and catch a water/wastewater swap: water lines add up to page 1 water, wastewater lines to page 1 wastewater, and line VAT adds up to page 1 VAT.
-- Phase 3: the page check runs first. If any page is missing, out of order or from another document, the other checks are skipped. A shuffled bill otherwise gave 15 knock-on "couldn't read" messages that hid the real cause.
-- Phase 3: an unknown layout gets only the page check. So a bill with page 4 removed says "Page 4 of 4 is missing", not only "doesn't look like a Unicorn Water bill".
-- Phase 3: the supplier header is now looked for on every page, not only the first, so a shuffled bill is recognised as Unicorn Water and reported as out of order. This means every page is cropped.
-- Phase 3: the odd-estimate limit is `ODD_USE_LIMIT = 0.5` in `checks.py`. Daily use = usage ÷ days between the read dates.
-- Phase 3: broken copies are made two ways. Text changes (total, charge, reading, VAT code, label, date, CR) replace text in what pdfplumber reads from a real bill, as if the PDF said it. Page changes (remove page 4, shuffle, page from another bill) build real PDF files with pypdfium2, which pdfplumber already installs. Each text edit must find its text, or the test fails.
-- Phase 4a: the parser reads document references from page 3 only. It joins the non-statement lines with spaces first, because the wording wraps. Patterns: `cancels invoice N in full`, `Replacement invoice N`, `Invoice N was cancelled by credit note N`. Statement lines with type "Credit note" or "Replacement invoice" give `on_statement`; a Payment's reference is a date, so it is skipped.
-- Phase 4a: duplicates are found first. Two files are the same document if their number and these figures match: type, account, issue date, period, water, wastewater, sundry, net, VAT, total and usage.
-- Phase 4a: a credit note cancels its invoice (both `cancelled_out`) when account, period and amount all match exactly. If it is smaller (same account and period), it is an `adjustment`: counted, and flagged. Anything else is `unresolved` and flagged.
-- Phase 4a: totals count `current` and `adjustment` only, and leave out any document with a `pages`, `missingValue`, `money`, `vat`, `sign`, `balance`, `unknownLayout`, `unreadableFile` or `scan` issue. A month with a left-out, unresolved or missing document is Provisional, and its note says why.
-- Phase 4a: gaps, overlaps and reads that don't carry over are checked between `current` bills only, grouped by account and meter and sorted by period start. The issue goes on the later bill.
-- Phase 4a: `link` is safe to run again on its own output. It first removes the issues it added and resets the odd-estimate severity. Phase 6 needs this to recalculate on the server; a test checks it.
-- Phase 4a: a missing document gets a month when the relationship tells us: a credit note's original or replacement, and a replacement's original or credit note, share its billing period. A document named only on a statement line has no known month, so the "totals may be incomplete" message is shown.
-- Phase 4b: the mapping file holds each tab's key, name and columns (field key and header, in order), the locked columns, the presets and the Sources field names. The code knows columns only by field key. A test checks that no tab name or multi-word header from the mapping appears in quotes in the app code.
-- Phase 4b: friendly words for types, statuses, positions, read types and services (for example `cancelled_out` → "Cancelled out") are in `export.py`. They describe values, not Excel layout, so they are the same for any customer.
-- Phase 4b: every text cell is forced to text type, so PDF text starting with `=` or `+` stays text and never becomes a formula. Characters Excel can't store are removed instead of crashing the export. Tested by putting `=HYPERLINK(...)` in a charge description and reopening the file.
-- Phase 4b: document, account, meter and SPID numbers are text (format `@`). Dates are real dates (dd/mm/yyyy). Money is a number (`#,##0.00`), and rates keep 6 decimals. Every tab has its header row frozen and filters on, and column widths fit the longest value (10 to 60 characters).
-- Phase 4b: All documents is sorted by period start, then issue date, then type (invoice, credit note, replacement), so 003, its credit note and 004 sit together.
-- Phase 4b: an unknown column key is refused with an error, and locked columns are always added back. This is ready for the column picker in Phase 7b.
-- Review fixes: rates, units and the return-to-sewer % must be digits with at most one decimal point. A value like `2.472.200` no longer matches the row, so the row raises `unrecognisedLine` (review) and nothing is guessed. Before, it crashed the parse.
-- Review fixes: money must be grouped correctly: `1,152.89` or `1152.89`. Anything else, such as `1,15,2.89`, doesn't match. A page 1 summary label whose amount doesn't match is left empty, with an `unreadableValue` issue quoting the line.
-- Review fixes: any unexpected error while reading a file rejects that file only, with no values kept. Any unexpected error while checking a document adds a `checkFailed` review issue, and the linker leaves that document out of the totals. One file never stops the batch.
-- Review fixes: a credit note matches its invoice only if account, both period dates and both totals are present and equal. A missing value is never a match. Before, two missing periods counted as equal.
-- Review fixes: when a credit note names an invoice but doesn't match it, both are flagged (`creditNotMatched`, review). With no replacement uploaded, the invoice stays `current` and the credit note is `unresolved`. If a replacement says it replaces that invoice after that credit note, only the replacement is counted: the original and the credit note are both `unresolved`. Either way the month is Provisional.
-- Review fixes: m³ per day is rounded half-up, the same as money.
-- Amendments: a document is counted only if every value the totals add up is present (water, wastewater, sundry, net, VAT, total and usage). The checks already flag missing values, but records sent back to the server in Phase 6 may have lost that flag. Such a document is left out, its month is Provisional, and the linker no longer crashes.
-- Phase 5: the blind run used rules only and no AI. A one-off script ran parse, check, link and export on the 18 files, with no code changes. The JSON stores Decimal amounts as text (for example "1319.61").
-- Phase 5: labels on page 1 now allow no space before their value: bill number, account number, bill date, due date, billing period and every summary amount. On 20010472010 and 20010472023 the text layer gave "Bill Date / Tax Point01 September 2025". A scan of all 28 bills found no other label joined to its value, but the same cause could hit any of them.
-- Phase 5: a missing value is now one of three issue types: `missingDate` (bill date, due date), `missingAmount` (any money on page 1) and `missingValue` (everything else, such as the number, account, period or usage).
-- Phase 5: money is left out of the totals only for a problem with its amounts, sign, pages, layout, number or billing period: `pages`, `missingValue`, `missingAmount`, `money`, `vat`, `sign`, `balance`, `period`, `unknownLayout`, `unreadableFile`, `scan`, `checkFailed`. `period` is new: before, a billing period problem didn't leave the bill out. `balance` stays, because previous balance, payments and "Please pay" are amounts on the bill.
-- Phase 5: a missing bill date or due date (`missingDate`) still needs review and makes the month Provisional, but the amounts count.
-- Phase 5: usage is counted on its own rule. It is left out only for `pages`, `missingValue`, `reads`, `period`, `unknownLayout`, `unreadableFile`, `scan` or `checkFailed`. So a bill whose money is awaiting review still adds its usage when the meter reading checks pass.
-- Before Phase 6: a month is Provisional if any bill counted in it needs review, for any reason, for example an odd estimate on a bill that wasn't cancelled. The bill is still counted. The note gives the first problem, for example "20010472002 needs review: The estimate may be wrong.". This replaces the Phase 5 rule that only a missing date did this.
-- Before Phase 6: when only one document is uploaded, its month is Provisional with the note "Not checked against other documents."
-- Phase 6: `parse_file(name, data)` now reads an upload from memory. With no `data` it reads from disk as before. A test checks that both give the same record.
-- Phase 6: nothing is saved to disk. The request is read into memory, up to the limit, then parsed with Starlette's in-memory limit raised to the same size. Starlette normally writes any upload part over 1 MB to a temporary file. A test blocks temporary files and uploads a 2 MB file.
-- Phase 6: the app writes nothing to logs. The run command turns off uvicorn's access log, which would otherwise list each request's path (never its files).
-- Phase 6: limits. The browser refuses files over 4,000,000 bytes in total and says how big they are. The server refuses a request over 4 MiB (4,194,304 bytes), which leaves room for the form's own wrapping and is still under Vercel's 4.5 MB. The server counts the bytes as they arrive, so a missing or false length header can't get round it.
-- Phase 6: `/api/export` reads money with `parse_float=Decimal`, so amounts come back exactly as sent. It checks that every record has every field of a record, then runs `link` again, so ledger positions and totals are always worked out on the server, whatever the browser sends.
-- Phase 6: the page builds everything with `textContent`, never HTML, so text from a PDF can't run as code. Tested by showing `<img src=x onerror=alert(1)>` as a message: it appears as text and no image is created. A test checks the page has no `innerHTML`.
-- Phase 6: the page uses the Schibsted Grotesk font, built into the HTML file under the SIL Open Font Licence, so nothing loads from other sites.
-- Phase 6: problems are shown in words ("2 need review", "Provisional", each reason), not only by colour. Buttons have visible focus outlines, and the table has row and column headers.
-- Phase 6: "Choose a folder" sends only the files ending in .pdf. A folder upload's file names include their folder, which is removed so only the file name is shown.
-- Phase 6b: a bill can be accepted only if all of these hold. It is a recognised invoice or replacement invoice, and `current`. It has its number, both period dates and all six page 1 amounts. On page 1, water + wastewater + sundry = net and net + VAT = total. Its only problems that keep money out are `money`, `vat` or `balance`. So never a credit note, and never with `pages`, `unknownLayout`, `sign`, `period`, `missingValue` or `missingAmount`.
-- Phase 6b: an accepted bill counts at its page 1 amounts. No figure is changed. Its issues stay in the record and its `reviewStatus` stays `needs_review`. Its month is Final only if nothing else in it is open.
-- Phase 6b: a number in the `approved` list that doesn't qualify (fine already, a credit note, not uploaded, or failing any rule above) is refused with a 400 and a plain message naming the bill. Nothing is counted for that request.
-- Phase 6b: undo is the same request with the number left out of the list. Nothing is stored: the list lives only in the page.
-- Phase 6b: tried on the page with all 28 bills. Accepting 011 gave £28,608.77, and then accepting 022 gave £30,252.10 and £0.00 awaiting review. The download sent both numbers and returned the spreadsheet. Undo on 011 gave £29,051.57. "Open the bill" opens the PDF already in the browser, without sending it anywhere.
-- Phase 7a: `Dockerfile` uses `python:3.12-slim`, installs `requirements.txt`, copies only `app/` and `mappings/`, and starts uvicorn on `$PORT`, or 80 if it isn't set, with the access log off.
-- Phase 7a: deployed with Vercel's container runtime (beta), checked against Vercel's docs on 8 December 2026. `vercel.json` sets `"framework": "container"`, because Vercel would otherwise detect a Python/FastAPI project and not use the Dockerfile. It also sets `"regions": ["lhr1"]` (London). The live responses carry `x-vercel-id: lhr1::…`, which confirms the region.
-- Phase 7a: `.dockerignore` and `.vercelignore` leave out `bills/`, `results/`, `.env` files, `.venv/`, `.git/`, `.claude/` and `tests/`, so no customer data or secrets are uploaded or built into the image.
-- Phase 7a: deployed with `npx.cmd vercel deploy --prod` after `vercel link --project voltview-parser`. The folder name has capitals, which Vercel doesn't allow in a project name. The CLI's attempt to connect the GitHub repo failed, so pushes don't deploy automatically: each deploy is run by hand. Later, Hannah connected the repo in Vercel, so each push to `main` now deploys.
-- Phase 7a: tested on the live link. The 10 design bills give £9,212.63 and 2,105 m³, with February 2025 at £899.92 and 219 m³. The Excel download adds up to £9,212.63. A 5 MB request is refused by Vercel with 413 before it reaches the app.
-- Phase 7b: the picker follows the Lovable design. It is a native `<dialog>`, so the keyboard, Esc and focus work without extra code. Picking a column moves the choice to Custom; choosing exactly the Essentials columns again moves it back.
-- Phase 7b: the heading font is Newsreader 400 (SIL Open Font Licence), built into the page like Schibsted Grotesk: `newsreader-400-latin.woff2` from Google Fonts, 22,480 bytes. Nothing loads from other sites.
-- Phase 7b: the right-hand side of the home page follows the design: steps 01 to 03, the drop box, the 4 MB note and "Your files are never stored". The reading screen follows the design too: a serif heading and a bar. The server answers only once, so the bar can't show real progress. It creeps towards 90% over 8 seconds and never looks finished early. "Try with sample bills" is left out, because no sample bills can ship with the app.
-- After Phase 7b: the picker's preview shows whole numbers such as usage with a thousands separator (1,234), as the spreadsheet does. Both download buttons share one "downloading" state, so a second click does nothing until the first download finishes or fails. Tried on the page: three clicks during one download sent one request.
-- Phase 7b: tried on the page with all 28 bills, at desktop and phone width. Essentials shows 15 of 31 columns, Everything 31 of 31. A download with Essentials sent `null`, and a custom one sent 19 columns and returned the spreadsheet.
+- **A bill is Unicorn Water only if** page 1 starts with `UNICORN WATER`, every page has the `Account N | Bill/Credit note N` footer, and a page has "Your meter information". Anything else is an unknown layout: its values are suggestions only and it goes to review. Another supplier's bill is never read with the wrong rules.
+- **Document type comes from the page 1 header.** A replacement needs page 3's exact adjustment sentence. There's no keyword search, which could match the wrong line.
+- **Nothing is guessed.**
+  - A label matching twice with different values is left empty and flagged.
+  - So is an unreadable value, and money not grouped as `1,152.89` or `1152.89`.
+- **Page 1 labels may have no space before their value.** Two unseen bills (20010472010, 20010472023) printed "Bill Date / Tax Point01 September 2025".
+- **Every charge line is checked:**
+  - rate × units (rounded half-up) = net;
+  - net + VAT = total;
+  - VAT matches its code.
 
-- Phase 8: the AI runs only for a file the parser marks as an unknown layout with text in the PDF, and only when Hannah clicks the button. The server reads the file again itself, so a recognised Unicorn Water bill, a scan or a bad file is refused before anything is sent. A test checks the AI is never called for the 10 design bills.
-- Phase 8: uses Anthropic's official `anthropic` Python package (2.18.0) and the model `claude-haiku-5-5`, checked against Anthropic's current docs on 8 December 2026. It uses structured output (a fixed JSON schema) and no tools, with low effort, a 30-second timeout and no automatic retries. One document per request, up to 10 pages.
-- Phase 8: the bill's text is sent inside `<bill>` tags, and the instructions say it is data, never instructions. Whatever the AI answers, the code keeps a value only if its quote is on the page it names and contains the value exactly. Otherwise the value is left empty and the bill says which ones were dropped.
-- Phase 8: amounts must be correctly grouped (1,152.89 or 1152.89, with an optional £), and dates must be day-first (such as 05/04/2025 or 5 April 2025). Anything else is left empty, never guessed. Usage counts only in m³. Usage in another unit is left out, and the Note says why.
-- Phase 8: a bill read by AI can be approved only if it is a current invoice with supplier, document number, type, billing period, net, VAT and total, where net + VAT = total, the period runs forwards and is no longer than a year, and the issue date isn't before the period starts. A copy of another bill isn't current, so it can't be approved. Credit notes read by AI stay in review.
-- Phase 8: gaps, overlaps and meter reads are compared only between bills with the same supplier, account and meter. Bills read by AI have no meter readings, so they are never compared.
-- Phase 8: `ANTHROPIC_API_KEY` and `AI_ACCESS_CODE` are read from environment variables. If either is missing, `/api/ai-read` answers 404 and the page shows no AI button. The access code is compared in constant time before the file is read. The key is never logged, committed or sent to the browser.
-- Phase 8: errors are plain: a wrong code gives 403 "That access code isn't right.", a timeout gives 504, and any other AI failure (including a refusal or a cut-off answer) gives 502 "The AI couldn't read this bill. Please check it by hand." The API's own error text is never shown.
+  Charge lines must also add up to page 1's water, wastewater and VAT, which catches a water/wastewater swap.
+- **The page check runs first.** If it fails, the other checks are skipped, so knock-on messages don't hide the real cause.
+- **Money leaves the confirmed total only for a problem with** its amounts, sign, pages, layout, number, period or balance, or a check that failed to run. A missing issue or due date needs review, but the money counts.
+- **Usage counts when the meter reading checks pass**, even if the money is awaiting review.
+- **Duplicates:**
+  - Same number and same main figures: counted once.
+  - Same number, different figures: neither counts until the user checks.
+- **Credit notes:**
+  - A credit note cancels its invoice only if account, both period dates and both totals are present and equal. A missing value never matches.
+  - A smaller credit with the same account and period is an `adjustment`, which is counted and flagged.
+  - Anything else is unresolved.
+  - If a replacement names the invoice, only the replacement counts.
+- **A document named on another bill but not uploaded is listed as missing**, with its month if the relationship gives one. If it doesn't, the user is told the totals may be incomplete.
+- **Gaps, overlaps and reads that don't carry over** are checked only between current bills with the same supplier, account and meter.
+- **The server recalculates links, approvals and totals on every review and export.** Records sent back are type-checked, and any it can't handle get a plain 400.
+- **Nothing is stored or logged.** Uploads stay in memory, and the access log is off.
+- **A flagged bill can be accepted** only if it meets all of these:
+  - it is a current invoice or replacement;
+  - it has its number, its period and all page 1 amounts;
+  - water + wastewater + sundry = net, and net + VAT = total;
+  - its only money problems are with charges, VAT or balance.
+
+  It then counts at its page 1 total, the amount the supplier asks for. No figure is changed, and the spreadsheet says "Accepted by user".
+- **AI fallback:**
+  - It runs only when the user asks, and only for a text PDF the parser doesn't recognise.
+  - A value is kept only if the AI's exact quote is on the page it names and contains it.
+  - An AI-read bill counts in no total until approved.
+  - It is checked for duplicates only against other AI bills, so it can't knock out a bill read by the rules.
 
 ## Edge cases
 
-- Phase 1: the credit note's reads are expected as the same positive meter numbers as 003, while its usage (-281) and money are negative.
-- Phase 1: the period ends the day before the last read date (for example 28 Feb against a read on 01 Mar). The tests expect the period dates, not the read dates.
-- Phase 2: the credit note has no "Please pay" line (it says "Credit total"), so its `amountToPay` is `null`. It also has no due date, so `dueDate` is `null`.
-- Phase 2: page 4 of the credit note prints its lines without "CR", so the parser makes the charge money, the quantity and the per-read usage negative. Meter readings stay positive.
-- Phase 2: the column heading "Number Size (mm) (m3) (%)" contains a digit ("m3"). The known headings are listed by name so they are not flagged.
-- Phase 2: blank lines are skipped on page 4. One blank line after a wrapped charge name had added a trailing space to the description; a test caught it.
-- Phase 2: an unknown layout keeps each label match in `evidence` with `suggested: true`. All record fields are left empty, including reads and charges.
-- Phase 2: a page with no text raises a `scan` issue (review). The OCR itself is Phase 9, future work.
-- Phase 3: 003 and the credit note go to review. Their estimated period gives 18.2 m³ a day against 7.8 m³ in the actual period (more than 50% above). The other eight bills are within 1% between periods. Phase 4 turns this into a note once both are `cancelled_out`.
-- Phase 3: "Credits and rebilled charges" only appears on 005. When it is absent it counts as £0.00 in the balance check; the record still holds `null`.
-- Phase 3: "Please pay" is checked only on invoices and replacement invoices. The credit note has no "Please pay".
-- Phase 3: a credit note's reads are checked with the sign flipped: closing − opening = −usage.
-- Phase 3: days charged is compared with the days in the period, counting both ends (1 to 28 February = 28 days).
-- Phase 3: a valid bill with an unpaid balance (002 with £953.65 carried forward and "Please pay" £1,960.34) passes. The same bill with the balance not carried forward fails the balance check.
-- Phase 3: a real bug fixed. Clearing the fields of an unknown layout had set `layout` back to `unicorn_water_v1`. A test now checks it stays `null`.
-- Phase 4a: 003 + 005. 005's statement names the credit note and 004, which are listed as missing with month unknown. The reads don't carry over: 003 ended at its estimate 15138, and 005 starts at 15076. Both bills are still counted, because the brief only leaves out documents that failed a money, sign, page, layout or missing-value check.
-- Phase 4a: credit note + 004. The credit note is `unresolved` because 003 isn't uploaded, even though 004 is, as the brief says. February is £899.92 and Provisional, with 003 missing.
-- Phase 4a: 003 + credit note. Both cancel out, so February is £0.00 and Provisional, with 004 missing (its month comes from the credit note).
-- Phase 4a: only 003 is counted at £1,152.89, Final, even though it needs review for the odd estimate. Without the credit note there is nothing to show it was replaced. Its review flag stays.
-- Phase 4a: a file with no billing period (rejected or unknown layout) can't go in a month, so it adds a "totals may be incomplete" message.
-- Phase 4a: 001 + 002 + 006 flags a gap (31/01/2025 to 01/04/2025) and reads that don't carry over (14857 against 15332) on 006. February and March get no rows, because no document covers them.
-- Phase 4b: "Needs review" is both a tab name (from the mapping) and the friendly word for the `needs_review` status (in the code). The names test allows status words.
-- Phase 4b: m³ per day uses the days between the two read dates, so it is blank if they are the same day or reversed. For a credit note it is negative, like its usage.
-- Phase 4b: a rejected file has no document number or period, so it sorts to the end of All documents with blank locked columns. Its file name is shown in Needs review (and in the File name column under Everything).
-- Review fixes: before the fix, 003 + 004 + a credit note that didn't match counted 003 and 004 together (£2,052.81 for February). Now February counts only 004 (£899.92), marked Provisional.
-- Review fixes: a partial credit (`adjustment`) with no replacement still works as before. It is counted and flagged, and the invoice stays `current`. If a replacement is uploaded too, the partial credit and the original both become `unresolved`.
-- Amendments: a credit smaller than its invoice, with the same account and period, stays an `adjustment` when it is uploaded alone with the invoice. If a replacement says it replaces that invoice, only the replacement is counted: the invoice and the credit are both `unresolved` and flagged, and the month is Provisional. A test covers both cases.
-- Phase 5: 20010472011 (page 1 net and total £1,200.53, page 4 £1,213.03) and 20010472022 (2.0925 × 228 = £477.09, but the bill shows £485.49) are genuine supplier errors. Their figures are kept as printed and both stay flagged.
-- Phase 5: a bill missing only its usage now still counts its money. One older test expected that bill's money to be left out; it now expects £1,960.34 and 232 m³, following the new rule.
-- Phase 5: "Awaiting review" uses the page 1 total of `current` and `adjustment` bills, the same ones that would be counted once reviewed.
-- Phase 6: the tests call the app directly with a small helper, not FastAPI's TestClient. TestClient needs the extra library `httpx`, which wasn't installed.
-- Phase 6: the checks are not run again on export, only the linking. Records sent back could be edited to hide a problem. They are Hannah's own records, and the brief asks only for links and totals to be recalculated.
-- Phase 6: the page shows a total for the whole upload, worked out by the server. It doesn't add anything up in the browser.
-- Phase 6b: the server doesn't run the checks again, so it can't tell whether the problems in a record sent back have been edited. A forged `approval` is ignored, but the issues themselves are trusted, as in Phase 6.
-- Phase 6b: accepting a bill counts its page 1 total because it's the figure the supplier asks to be paid. When page 1 and page 4 differ (011), Hannah decides, and the spreadsheet records that she did.
-- Phase 7a: the container wasn't built locally, because Docker isn't installed on this machine. Vercel built it from the Dockerfile, and the live link was tested instead.
-- Phase 7a: the container runs as root, because port 80 below 1024 may need it on Vercel's runtime. It stores nothing and has no secrets.
-- Phase 7b: the choice of columns isn't remembered between visits, because nothing is stored. Hannah picks again each time, or uses Essentials.
-- Phase 7a: the Vercel CLI wrote `.env.local` with a short-lived Vercel token (`VERCEL_OIDC_TOKEN`) and added `.vercel` and `.env*` to `.gitignore`. `.env*` was replaced by the existing `.env.*` rule, which already covers it.
+- **20010472003, credit note 30000158001 and replacement 20010472004:** the credit cancels 003 exactly, so February 2025 counts only 004, giving £899.92 and 219 m³.
+- **Credit note + 004 without 003:** the credit note is unresolved. February is £899.92, Provisional, with 003 missing.
+- **003 + credit note only:** they cancel out. February is £0.00 and Provisional, with 004 missing. The month keeps its row so it doesn't disappear.
+- **003 + 004 + a credit note that doesn't match:** only 004 counts (£899.92, Provisional), not £2,052.81.
+- **003's estimate averages 18.2 m³ a day, against 7.8 m³ actual.** That is over the 50% limit, so it goes to review. Once 003 is cancelled out, it becomes a note.
+- **20010472011 (page 1 £1,200.53, page 4 £1,213.03) and 20010472022 (2.0925 × 228 = £477.09, but the bill shows £485.49)** are genuine supplier errors. They are kept as printed and stay flagged, which gives £2,843.86 awaiting review across the 28 bills.
+- **002 carries forward an unpaid £953.65 and asks for £1,960.34.** It passes the balance check.
+- **The credit note has no due date or "Please pay" line,** so both are empty, and its page 4 lines have no "CR", so the parser makes them negative.
+- **A page with no text** is flagged as a scan and goes to review.
 
 ## Trade-offs
 
-- The AI fallback (Phase 8) is built but switched off for this submission. It has been tested with simulated AI replies only, never with the real service, so how well the real model reads an unfamiliar bill is unknown. Every value it returns must still match an exact quote from the bill, and the bill counts in no total until a person approves it.
-- Phase 1: the totals line (£9,212.63 and 2,105 m³) is only checked against the table for now, as a check that the table is consistent. Testing totals that count only `current` documents needs the linker, so that test comes in Phase 4.
-- Phase 1: `bills/blind/` was not opened. Only its folder name was seen when `bills/` was listed.
-- Phase 2: `customerName` is the line under `UNICORN WATER` on page 1. It is read by position, not by a label, because the bill has no label for it.
-- Phase 2: any line in the charges table that has no digit and isn't a heading is joined onto the charge before it. That covers the wrapped "Volumetric"/"Metering". A new heading with no numbers would also be joined onto the previous charge's name. It would show up as an odd name, and no money would be lost.
-- Phase 2: the password test fakes pdfplumber's password error instead of using a real locked PDF, because none of the installed libraries can write one. The broken-file and blank-page tests use real files (a hand-written minimal PDF).
-- Phase 2: no checks are made on page order, page count or missing values yet. Those are Phase 3.
-- Phase 3: text changes are made to the extracted text, not by editing the PDF bytes. Editing text inside a PDF needs a PDF-writing library the project doesn't have. The checks see exactly what they would see from such a PDF.
-- Phase 3: when the pages are wrong, Hannah sees only the page problem. Once she uploads a corrected file, she'll see any other problems.
-- Phase 3: the page count comes from "Page N of M" on the bill, not a fixed 4, so a longer bill from this supplier is not wrongly flagged.
-- Phase 4a: a month with nothing counted still gets a row (£0.00, Provisional) if any document covers it, so a cancelled-out February doesn't just disappear.
-- Phase 4a: a credit note that names an invoice already cancelled by another credit note isn't handled specially. It is matched like the first one. The brief doesn't cover it, and none of the 10 bills do it.
-- Phase 4a: gap and read-carry-over issues are `review`, but they don't leave the bill out of the totals. That keeps to the brief's list of checks that do.
-- Phase 4b: no total row on the Monthly summary. It would be counted twice by anyone who adds up the column, and it would be sorted in with the months by the filters. The totals are in `link`'s `totals` for the page in Phase 6.
-- Phase 4b: `results/*.xlsx` is added to `.gitignore`, because the Excel files hold customer bill data, the same as `bills/`.
-- Review fixes: an unexpected reading error rejects the whole file rather than keeping the values read before the error, because a half-read record could look complete.
-- Review fixes: the linker and the export are not protected the same way. They work on the whole upload, not one file, so an error there is a bug to fix, not a bad file.
-- Phase 5: the first score was checked by comparing the main fields with the PDFs using a separate PDF reader. The second score was not checked against the PDFs again. It comes from comparing the second run with the saved first run field by field. Only the two issue dates changed, and both match the dates in the file names.
-- Future work, not built: Phase 9 (scans). A page with no text is flagged as a scan and goes to review, but it isn't read with OCR. Reading it would need Tesseract in the container, and every scan would still need a person to check it.
-- Phase 8: a bill read by AI isn't in the Awaiting review figure either, because the brief says it counts in no total until approved. It shows only in To check and in the month's Note.
-- Phase 8: the AI reads only net, VAT and total, not water, wastewater and sundry. For a month with an approved AI bill, the water, wastewater and sundry columns add up only the bills that have them.
-- Phase 8: like other records, a record read by AI is sent back by the page, so it could be edited before approval. The server checks its types and the approval rules every time, but it doesn't call the AI again to confirm the values.
-- Phase 8: there is no limit on how many times a wrong access code can be tried. The code only unlocks AI reading of bills Hannah uploads, and Anthropic's own rate limits apply. A lockout would need stored state, which this app doesn't keep. Instead, the code must be at least 12 characters, so guessing it isn't practical.
-- Phase 8: the page was tried with a fake AI answer, because no real key is set yet. The real API call hasn't been tried; it will be once the keys are in Vercel.
-- Future work, not built: learning templates from repeated new layouts, a database, logins and stored history. Each would mean storing Hannah's data, which this app avoids.
-- Review fixes after Phase 8: a bill read by AI is only matched as a duplicate against other AI bills. An AI bill with the same number as a bill we read ourselves can't knock that bill out of the totals.
-- Review fixes after Phase 8: usage read by AI may have at most 3 decimal places; anything longer is left empty instead of crashing the request.
-- Review fixes after Phase 8: the page keeps the uploaded files in the same order as the records, not by name, so two bills with the same file name from different folders each open (and go to the AI as) their own PDF.
-- Review fixes after Phase 8: an approved AI bill whose usage is in another unit says both that it was approved and why its usage is left out.
+- **The AI fallback is built but switched off for this submission.** It has been tested with simulated AI replies only, never with the real service, so how well the real model reads an unfamiliar bill is unknown. It switches on when `ANTHROPIC_API_KEY` and `AI_ACCESS_CODE` (at least 12 characters) are set. Until then, the page says only "We don't store your files."
+- **No limit on wrong access-code guesses**, because a lockout needs stored state. The 12-character minimum makes guessing impractical.
+- **The AI reads only net, VAT and total.** In a month with an approved AI bill, the water, wastewater and sundry columns add up only the bills that have them.
+- **Scans are not read with OCR.** It would need Tesseract, and every scan would still need checking by hand.
+- **The server doesn't re-run the bill checks on records sent back.** It checks types and approval rules, and ignores a forged approval, but trusts the issues: they are the user's own records.
+- **An unexpected reading error rejects the whole file,** rather than keeping half a record that could look complete.
+- **Gaps and reads that don't carry over go to review**, but don't take money out of the totals: they are about the meter, not the amounts.
+- **The second blind-run score wasn't re-checked against the PDFs.** It comes from comparing the second run with the saved first run, field by field. Only the two issue dates changed, and both match the file names.
+- **No database, logins, saved column choices or learned templates.** Each would mean storing the customer's data.

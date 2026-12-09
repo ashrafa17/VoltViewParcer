@@ -1,4 +1,4 @@
-"""Phase 2 rules: bad files, scans, unknown layouts, conflicts and unrecognised lines."""
+"""Parser rules: bad files, scans, unknown layouts, conflicts and unrecognised lines."""
 import re
 from decimal import Decimal
 from pathlib import Path

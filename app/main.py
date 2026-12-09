@@ -3,7 +3,7 @@
 POST /api/parse   one or more PDFs -> linked records, monthly totals and missing documents (JSON)
 POST /api/review  those records + the bills the user accepted -> the same as /api/parse, worked out again
 POST /api/export  those records (+ optional columns and accepted bills) -> the Excel file, worked out again
-POST /api/ai-read one bill we don't recognise + the access code -> a record read by AI (Phase 8, only when asked)
+POST /api/ai-read one bill we don't recognise + the access code -> a record read by AI (only when the AI keys are set)
 GET  /api/columns the All documents columns, for the column picker
 GET  /            the page for Hannah
 """

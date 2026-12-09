@@ -1,4 +1,4 @@
-"""Phase 6: the two routes and the page, called straight through the app (no network, no extra test library)."""
+"""The routes and the page, called straight through the app (no network, no extra test library)."""
 import asyncio
 import json
 import tempfile
@@ -158,7 +158,7 @@ def test_page_says_files_are_not_stored_and_inserts_text_safely(monkeypatch):
     assert "4000000" in page   # the browser checks the 4 MB limit too
 
 
-# ---------- Phase 6b: accepting a flagged bill ----------
+# ---------- accepting a flagged bill ----------
 from functools import cache
 
 ALL_FILES = sorted(f for d in ("design", "blind") for f in (DESIGN.parent / d).glob("*.pdf"))
@@ -256,7 +256,7 @@ def test_export_shows_the_outcome_of_each_problem():
     assert sum(Decimal(str(m[total])) for m in months[1:] if m[total] is not None) == Decimal("28608.77")
 
 
-# ---------- Phase 7b: column picker ----------
+# ---------- column picker ----------
 
 def test_columns_lists_locked_columns_groups_and_presets():
     status, headers, body = call("GET", "/api/columns")
@@ -357,7 +357,7 @@ def test_two_uploads_at_once_keep_their_own_results():
     assert alone[0]["totals"] != alone[1]["totals"]
 
 
-# ---------- Phase 8: the AI fallback route (with a fake AI; the real API is never called) ----------
+# ---------- the AI fallback route (with a fake AI; the real API is never called) ----------
 import anthropic
 import httpx2
 
